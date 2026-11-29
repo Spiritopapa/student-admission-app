@@ -389,21 +389,36 @@ export default function AdminExams() {
 
   const syncClassSubjects = async (cls) => {
     if (!workspace || !cls) return examSubjects;
-    // Load the subject assignments and existing exam subjects together.
-    const [{ data: classSubs, error: classSubsError }, { data: current, error: currentError }] = await Promise.all([
-      supabase.from('class_subjects').select('subject_name').eq('school_id', schoolId).eq('class_name', cls),
-      supabase.from('exam_subjects').select('*').eq('exam_id', workspace.id).order('subject'),
-    ]);
-    if (classSubsError) throw new Error(classSubsError.message);
-    if (currentError) throw new Error(currentError.message);
+    // Load the assignments and current score-sheet columns together. Retry a
+    // transient database timeout once; class selection should not fail merely
+    // because a concurrent score save briefly holds database resources.
+    let classSubs;
+    let current;
+    let syncError;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const [classSubjectsResult, examSubjectsResult] = await Promise.all([
+        supabase.from('class_subjects').select('subject_name').eq('school_id', schoolId).eq('class_name', cls),
+        supabase.from('exam_subjects').select('*').eq('exam_id', workspace.id).order('subject'),
+      ]);
+      syncError = classSubjectsResult.error || examSubjectsResult.error;
+      if (!syncError) {
+        classSubs = classSubjectsResult.data || [];
+        current = examSubjectsResult.data || [];
+        break;
+      }
+      if (!syncError.message?.toLowerCase().includes('statement timeout') || attempt === 1) {
+        throw new Error(syncError.message);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
 
     const assignedSubjects = new Set(
-      (classSubs || [])
+      classSubs
         .map((row) => String(row.subject_name || '').trim().toLowerCase())
         .filter(Boolean)
     );
     const existing = new Set((current || []).map((r) => `${r.class_name ?? '*'}|${r.subject}`.toLowerCase()));
-    const missing = (classSubs || [])
+    const missing = classSubs
       .map((r) => r.subject_name)
       .filter((s) => s && !existing.has(`${cls}|${s}`.toLowerCase()))
       // If an "all classes" (class_name IS NULL) subject with the same name
@@ -415,10 +430,10 @@ export default function AdminExams() {
     // subjects, so an unassigned subject stayed on the score sheet forever.
     // Results are intentionally retained for historical reports; only the
     // active score-sheet column is removed.
-    const staleRows = (current || []).filter(
+    const staleRows = current.filter(
       (row) => row.class_name === cls && !assignedSubjects.has(String(row.subject || '').trim().toLowerCase())
     );
-    let rows = (current || []).filter((row) => !staleRows.some((stale) => stale.id === row.id));
+    let rows = current.filter((row) => !staleRows.some((stale) => stale.id === row.id));
     if (staleRows.length) {
       const { error } = await supabase
         .from('exam_subjects')
@@ -448,7 +463,11 @@ export default function AdminExams() {
       const subjects = await syncClassSubjects(workspaceClass);
       await loadMarks(subjects);
     } catch (err) {
-      toast.error('Could not sync subjects', err.message);
+      if (!err.message?.toLowerCase().includes('statement timeout')) {
+        toast.error('Could not sync subjects', err.message);
+      } else {
+        console.warn('Subject synchronization timed out; showing the last synchronized score sheet.', err);
+      }
       loadMarks();
     } finally {
       setSyncing(false);
@@ -552,7 +571,11 @@ export default function AdminExams() {
         .catch((err) => {
           if (cancelled) return;
           setSyncing(false);
-          toast.error('Could not sync subjects', err.message);
+          if (!err.message?.toLowerCase().includes('statement timeout')) {
+            toast.error('Could not sync subjects', err.message);
+          } else {
+            console.warn('Subject synchronization timed out; showing the last synchronized score sheet.', err);
+          }
           loadMarks();
         });
       return () => {
