@@ -397,6 +397,11 @@ export default function AdminExams() {
     if (classSubsError) throw new Error(classSubsError.message);
     if (currentError) throw new Error(currentError.message);
 
+    const assignedSubjects = new Set(
+      (classSubs || [])
+        .map((row) => String(row.subject_name || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
     const existing = new Set((current || []).map((r) => `${r.class_name ?? '*'}|${r.subject}`.toLowerCase()));
     const missing = (classSubs || [])
       .map((r) => r.subject_name)
@@ -405,15 +410,31 @@ export default function AdminExams() {
       // already exists, it already applies to this class — don't create a
       // class-specific copy that would collide in the score sheet / upserts.
       .filter((s) => s && !existing.has(`*|${s}`.toLowerCase()));
-    let rows = current || [];
+    // Class-specific examination subjects mirror the assignments in the
+    // Subjects module. Reconcile removals too: previously this only added
+    // subjects, so an unassigned subject stayed on the score sheet forever.
+    // Results are intentionally retained for historical reports; only the
+    // active score-sheet column is removed.
+    const staleRows = (current || []).filter(
+      (row) => row.class_name === cls && !assignedSubjects.has(String(row.subject || '').trim().toLowerCase())
+    );
+    let rows = (current || []).filter((row) => !staleRows.some((stale) => stale.id === row.id));
+    if (staleRows.length) {
+      const { error } = await supabase
+        .from('exam_subjects')
+        .delete()
+        .in('id', staleRows.map((row) => row.id));
+      if (error) throw new Error(error.message);
+    }
     if (missing.length) {
       const { data: inserted, error } = await supabase
         .from('exam_subjects')
         .insert(missing.map((subject) => ({ exam_id: workspace.id, class_name: cls, subject })))
         .select('*');
       if (error) throw new Error(error.message);
-      rows = [...rows, ...(inserted || [])].sort((a, b) => a.subject.localeCompare(b.subject));
+      rows = [...rows, ...(inserted || [])];
     }
+    rows.sort((a, b) => a.subject.localeCompare(b.subject));
     setExamSubjects(rows);
     return rows;
   };
