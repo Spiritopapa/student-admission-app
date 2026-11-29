@@ -21,6 +21,19 @@ import { parseExamScore } from '../../lib/examScores';
 
 const EMPTY_META = { subjectCount: 0, classCoverage: 0, classNames: [], results: 0, recordedSlots: 0, expectedSlots: 0, students: 0 };
 const SCORE_REFRESH_INTERVAL_MS = 5_000;
+const isStatementTimeout = (error) => error?.message?.toLowerCase().includes('statement timeout');
+
+// A temporary Postgres timeout should not close the score-entry workspace.
+// Retry once because this is commonly caused by a concurrent realtime refresh.
+async function retryTimedOutRequest(request) {
+  let result = await request();
+  if (isStatementTimeout(result.error)) {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    result = await request();
+  }
+  return result;
+}
+
 const REPORT_CONDUCT_OPTIONS = [
   ['respectful', 'Respectful'],
   ['humble', 'Humble'],
@@ -374,15 +387,22 @@ export default function AdminExams() {
         { data: rows, error: subjectsError },
         { data: gradeRows, error: gradesError },
       ] = await Promise.all([
-        supabase.from('exam_subjects').select('*').eq('exam_id', exam.id).order('subject'),
-        supabase.from('grading_systems').select('*').eq('school_id', schoolId),
+        retryTimedOutRequest(() => supabase.from('exam_subjects').select('*').eq('exam_id', exam.id).order('subject')),
+        retryTimedOutRequest(() => supabase.from('grading_systems').select('*').eq('school_id', schoolId)),
       ]);
-      if (subjectsError) throw new Error(subjectsError.message);
-      if (gradesError) throw new Error(gradesError.message);
+      // Keep the workspace open even if a nonessential initial read is slow.
+      // Selecting a class performs the authoritative subject synchronization.
+      if (subjectsError) {
+        if (isStatementTimeout(subjectsError)) console.warn('Initial exam subjects load timed out.', subjectsError);
+        else throw new Error(subjectsError.message);
+      }
+      if (gradesError) {
+        if (isStatementTimeout(gradesError)) console.warn('Initial grading scale load timed out.', gradesError);
+        else throw new Error(gradesError.message);
+      }
       setExamSubjects(rows || []);
       setGrades(gradeRows || []);
     } catch (err) {
-      setWorkspace(null);
       toast.error('Could not open exam workspace', err.message);
     }
   };
@@ -406,7 +426,7 @@ export default function AdminExams() {
         current = examSubjectsResult.data || [];
         break;
       }
-      if (!syncError.message?.toLowerCase().includes('statement timeout') || attempt === 1) {
+      if (!isStatementTimeout(syncError) || attempt === 1) {
         throw new Error(syncError.message);
       }
       await new Promise((resolve) => setTimeout(resolve, 400));
@@ -463,7 +483,7 @@ export default function AdminExams() {
       const subjects = await syncClassSubjects(workspaceClass);
       await loadMarks(subjects);
     } catch (err) {
-      if (!err.message?.toLowerCase().includes('statement timeout')) {
+      if (!isStatementTimeout(err)) {
         toast.error('Could not sync subjects', err.message);
       } else {
         console.warn('Subject synchronization timed out; showing the last synchronized score sheet.', err);
@@ -571,7 +591,7 @@ export default function AdminExams() {
         .catch((err) => {
           if (cancelled) return;
           setSyncing(false);
-          if (!err.message?.toLowerCase().includes('statement timeout')) {
+          if (!isStatementTimeout(err)) {
             toast.error('Could not sync subjects', err.message);
           } else {
             console.warn('Subject synchronization timed out; showing the last synchronized score sheet.', err);
