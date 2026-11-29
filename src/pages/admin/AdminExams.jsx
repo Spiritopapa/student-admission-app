@@ -20,6 +20,10 @@ import { useDashboardRealtimeRefresh } from '../../hooks/useDashboardRealtimeRef
 import { parseExamScore } from '../../lib/examScores';
 
 const EMPTY_META = { subjectCount: 0, classCoverage: 0, classNames: [], results: 0, recordedSlots: 0, expectedSlots: 0, students: 0 };
+// Score entry owns the values currently on screen. Background reads are kept
+// out of this workflow so a delayed database response can never overwrite an
+// in-progress mark or create a competing request.
+const ENABLE_BACKGROUND_SCORE_REFRESH = false;
 const SCORE_REFRESH_INTERVAL_MS = 5_000;
 const isStatementTimeout = (error) => error?.message?.toLowerCase().includes('statement timeout');
 
@@ -122,6 +126,7 @@ export default function AdminExams() {
   const savingMarksRef = useRef(false);
   const queuedSaveRef = useRef(null);
   const refreshingScoresRef = useRef(false);
+  const automaticSaveRetryRef = useRef(0);
   const scoreEditVersionRef = useRef(0);
   const scoreChangesRef = useRef(new Map());
   const marksDataRef = useRef(marksData);
@@ -295,7 +300,10 @@ export default function AdminExams() {
   }, [schoolId]);
   // A score save triggers this refresh. Rebuild the light summary immediately,
   // but do not rerun the potentially expensive aggregate count on every mark.
-  useDashboardRealtimeRefresh('adminExams', () => load({ includeResultCounts: false }), Boolean(schoolId));
+  // A saved score emits a realtime event. Do not reload the entire exam list
+  // while its score sheet is open; that expensive refresh was the source of
+  // repeated timeout notifications during normal data entry.
+  useDashboardRealtimeRefresh('adminExams', () => load({ includeResultCounts: false }), Boolean(schoolId && !workspace));
 
   const set = (key) => (e) => setExamForm((f) => ({ ...f, [key]: e.target.value }));
 
@@ -500,13 +508,13 @@ export default function AdminExams() {
     setResultsLoaded(false);
     setMarksData([]);
     try {
-      const { data: students, error: studentsError } = await supabase
+      const { data: students, error: studentsError } = await retryTimedOutRequest(() => supabase
         .from('applications')
         .select('id, student_id, first_name, middle_name, last_name, student_photo_url')
         .eq('school_id', schoolId)
         .eq('class_applying', workspaceClass)
         .eq('status', 'admitted')
-        .order('last_name');
+        .order('last_name'));
       if (studentsError) throw new Error(studentsError.message);
 
       // A student can appear more than once if the applications table holds
@@ -522,22 +530,22 @@ export default function AdminExams() {
       const studentIds = uniqueStudents.map((student) => student.student_id).filter(Boolean);
       let results = [];
       if (studentIds.length && classSubjects.length) {
-        const { data, error } = await supabase
+        const { data, error } = await retryTimedOutRequest(() => supabase
           .from('exam_results')
           .select('student_id, subject, class_score, exam_score_input, exam_score')
           .eq('exam_id', workspace.id)
           .in('student_id', studentIds)
-          .in('subject', classSubjects.map((sbj) => sbj.subject));
+          .in('subject', classSubjects.map((sbj) => sbj.subject)));
         if (error) throw new Error(error.message);
         results = data || [];
       }
       let studentDetails = [];
       if (studentIds.length) {
-        const { data, error } = await supabase
+        const { data, error } = await retryTimedOutRequest(() => supabase
           .from('exam_student_details')
           .select('student_id, conduct, attitude, interest')
           .eq('exam_id', workspace.id)
-          .in('student_id', studentIds);
+          .in('student_id', studentIds));
         if (error) throw new Error(error.message);
         studentDetails = data || [];
       }
@@ -569,7 +577,11 @@ export default function AdminExams() {
       setMarksData(data);
     } catch (err) {
       if (requestId === marksLoadIdRef.current) {
-        toast.error('Could not load scoresheet', err.message);
+        if (isStatementTimeout(err)) {
+          console.warn('Score sheet load timed out; keeping the current sheet intact.', err);
+        } else {
+          toast.error('Could not load scoresheet', err.message);
+        }
       }
     } finally {
       if (requestId === marksLoadIdRef.current) setResultsLoaded(true);
@@ -785,20 +797,20 @@ export default function AdminExams() {
 
       const batchSize = 100;
       for (let index = 0; index < upserts.length; index += batchSize) {
-        const { error } = await supabase
+        const { error } = await retryTimedOutRequest(() => supabase
           .from('exam_results')
-          .upsert(upserts.slice(index, index + batchSize), { onConflict: 'exam_id,student_id,subject' });
+          .upsert(upserts.slice(index, index + batchSize), { onConflict: 'exam_id,student_id,subject' }));
         if (error) throw new Error(error.message);
       }
       for (const [subject, studentIds] of blankStudentIdsBySubject) {
         for (let index = 0; index < studentIds.length; index += batchSize) {
-          const { error } = await supabase
+          const { error } = await retryTimedOutRequest(() => supabase
             .from('exam_results')
             .delete()
             .eq('exam_id', exam.id)
             .eq('school_id', scoreSchoolId)
             .eq('subject', subject)
-            .in('student_id', studentIds.slice(index, index + batchSize));
+            .in('student_id', studentIds.slice(index, index + batchSize)));
           if (error) throw new Error(error.message);
         }
       }
@@ -821,6 +833,7 @@ export default function AdminExams() {
       dirtyRef.current = hasNewerEdits;
       setDirty(hasNewerEdits);
       setLastSavedAt(new Date());
+      automaticSaveRetryRef.current = 0;
       if (!automatic && invalidChanges.length) {
         toast.error('Some scores need attention', 'Class scores must be 0–50 and exam scores must be 0–100. Correct the highlighted cells, then save again.');
       } else if (!automatic) {
@@ -833,7 +846,16 @@ export default function AdminExams() {
       const message = err.message?.toLowerCase().includes('statement timeout')
         ? 'The database took too long to save these scores. Your changes remain pending; try saving again shortly.'
         : err.message;
-      toast.error('Could not save results', message);
+      if (automatic) {
+        // Keep edits queued and retry once silently. A transient database
+        // timeout must not interrupt a teacher/admin while entering marks.
+        if (automaticSaveRetryRef.current < 1) {
+          automaticSaveRetryRef.current += 1;
+          setTimeout(() => saveAllResults(null, { automatic: true }), 1_500);
+        }
+      } else {
+        toast.error('Could not save results', message);
+      }
     } finally {
       savingMarksRef.current = false;
       setSavingMarks(false);
@@ -846,7 +868,7 @@ export default function AdminExams() {
   };
 
   useEffect(() => {
-    if (!workspace || !workspaceClass || !resultsLoaded) return undefined;
+    if (!ENABLE_BACKGROUND_SCORE_REFRESH || !workspace || !workspaceClass || !resultsLoaded) return undefined;
     let active = true;
     const refreshScores = async () => {
       if (
