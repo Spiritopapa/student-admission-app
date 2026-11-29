@@ -226,11 +226,16 @@ useEffect(() => {
   };
 
   const totalsOf = (r, selectedSubject = subject, selectedScale = scale) => {
-    const cls = parseExamScore(r.classScore, 50).value;
-    const esi = parseExamScore(r.examScoreInput, 100).value;
+    const classScore = parseExamScore(r.classScore, 50);
+    const examScoreInput = parseExamScore(r.examScoreInput, 100);
+    if (!classScore.valid || !examScoreInput.valid) {
+      return { cls: null, esi: null, total: null, perf: null, invalid: true };
+    }
+    const cls = classScore.value;
+    const esi = examScoreInput.value;
     const total = cls !== null || esi !== null ? Math.min((cls || 0) + (esi || 0) / 2, 100) : null;
     const perf = total != null ? gradeForScale(selectedScale?.rows || [], total, selectedSubject) : null;
-    return { cls, esi, total, perf };
+    return { cls, esi, total, perf, invalid: false };
   };
 
   const enteredCount = useMemo(() => rows.filter((r) => r.classScore !== '' || r.examScoreInput !== '').length, [rows]);
@@ -269,11 +274,13 @@ useEffect(() => {
     try {
       const { data: { user: u } } = await supabase.auth.getUser();
       const upserts = [];
+      const invalidStudentIds = [];
       for (const row of saveSnapshot.rows) {
         const classScore = parseExamScore(row.classScore, 50);
         const examScoreInput = parseExamScore(row.examScoreInput, 100);
         if (!classScore.valid || !examScoreInput.valid) {
-          throw new Error(`Scores for ${row.student.student_id} must be between 0 and 50 for class work and 0 and 100 for exams.`);
+          invalidStudentIds.push(row.student.student_id);
+          continue;
         }
         const t = totalsOf(row, saveSnapshot.subject, saveSnapshot.scale);
         if (t.cls === null && t.esi === null) continue;
@@ -291,7 +298,11 @@ useEffect(() => {
         });
       }
       if (!upserts.length) {
-        if (!automatic) setNotice('Enter at least one score before saving.');
+        if (!automatic) {
+          setNotice(invalidStudentIds.length
+            ? 'Correct invalid scores: class work must be 0–50 and exams must be 0–100.'
+            : 'Enter at least one score before saving.');
+        }
         return;
       }
       const seenKeys = new Set();
@@ -305,9 +316,16 @@ useEffect(() => {
       if (error) throw new Error(error.message);
       setLastSavedAt(new Date());
       if (scoreVersionRef.current === saveSnapshot.version) {
-        dirtyRef.current = false;
-        setDirty(false);
-        if (!automatic) setNotice(`Saved ${unique.length} score record(s) for ${saveSnapshot.subject}.`);
+        // Invalid cells were intentionally skipped above. Keep the sheet
+        // marked as changed so correcting one resumes autosave.
+        const hasInvalidScores = invalidStudentIds.length > 0;
+        dirtyRef.current = hasInvalidScores;
+        setDirty(hasInvalidScores);
+        if (!automatic) {
+          setNotice(invalidStudentIds.length
+            ? `Scores need attention: saved ${unique.length} record(s), but highlighted class work must be 0–50 and exams 0–100.`
+            : `Saved ${unique.length} score record(s) for ${saveSnapshot.subject}.`);
+        }
       } else {
         dirtyRef.current = true;
         setDirty(true);
@@ -533,10 +551,10 @@ return (
                           <p className="font-mono text-[11px] text-slate-400">{r.student.student_id}</p>
                         </td>
                         <td className="px-3 py-2 text-right">
-                          <ScoreInput value={r.classScore} onChange={(v) => setRow(i, 'classScore', v)} max="50" />
+                          <ScoreInput value={r.classScore} onChange={(v) => setRow(i, 'classScore', v)} max="50" invalid={t.invalid} />
                         </td>
                         <td className="px-3 py-2 text-right">
-                          <ScoreInput value={r.examScoreInput} onChange={(v) => setRow(i, 'examScoreInput', v)} max="100" />
+                          <ScoreInput value={r.examScoreInput} onChange={(v) => setRow(i, 'examScoreInput', v)} max="100" invalid={t.invalid} />
                         </td>
                         <td className="px-3 py-2 text-right font-semibold text-slate-700">
                           {t.total != null ? t.total.toFixed(1) : '—'}
@@ -559,16 +577,17 @@ return (
   );
 }
 
-function ScoreInput({ value, onChange, max }) {
+function ScoreInput({ value, onChange, max, invalid = false }) {
   return (
     <input
       type="number"
       min="0"
       max={max}
-      step="0.5"
+      step="0.01"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="w-24 rounded-lg border border-slate-200 bg-white px-2 py-1 text-right text-sm"
+      aria-invalid={invalid || undefined}
+      className={`w-24 rounded-lg border bg-white px-2 py-1 text-right text-sm ${invalid ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100' : 'border-slate-200'}`}
       placeholder="—"
     />
   );

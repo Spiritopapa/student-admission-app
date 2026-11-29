@@ -548,10 +548,18 @@ export default function AdminExams() {
   const gradeFor = (subject, marks) => gradeForScale(scale, marks, subject).grade;
 
   const scoreTotals = (sc, forSubject = '') => {
-    const cls = parseExamScore(sc.classScore, 50).value;
-    const esi = parseExamScore(sc.examScoreInput, 100).value;
+    const classScore = parseExamScore(sc.classScore, 50);
+    const examScoreInput = parseExamScore(sc.examScoreInput, 100);
+    // Do not turn a temporarily invalid value into a zero while it is being
+    // edited. Besides showing a misleading total, that used to make the
+    // autosave try (and fail) on every keystroke.
+    if (!classScore.valid || !examScoreInput.valid) {
+      return { cls: null, esi: null, tot: null, perf: null, invalid: true };
+    }
+    const cls = classScore.value;
+    const esi = examScoreInput.value;
     const tot = cls !== null || esi !== null ? Math.min((cls || 0) + (esi || 0) / 2, 100) : null;
-    return { cls, esi, tot, perf: tot != null ? gradeForScale(scale, tot, forSubject) : null };
+    return { cls, esi, tot, perf: tot != null ? gradeForScale(scale, tot, forSubject) : null, invalid: false };
   };
 
   const getPendingScoreChanges = (rows, examId) => {
@@ -668,6 +676,7 @@ export default function AdminExams() {
       );
       const upserts = [];
       const blankStudentIdsBySubject = new Map();
+      const invalidChanges = [];
       for (const change of changedCells) {
         const row = rowsByStudent.get(change.studentId);
         const subject = subjectsByName.get(change.subject.toLowerCase());
@@ -682,7 +691,8 @@ export default function AdminExams() {
         const classScore = parseExamScore(sc.classScore, 50);
         const examScoreInput = parseExamScore(sc.examScoreInput, 100);
         if (!classScore.valid || !examScoreInput.valid) {
-          throw new Error(`Scores for ${change.studentId} in ${subject.subject} must be between 0 and 50 for class work and 0 and 100 for exams.`);
+          invalidChanges.push(change);
+          continue;
         }
         const cls = classScore.value;
         const esi = examScoreInput.value;
@@ -726,6 +736,12 @@ export default function AdminExams() {
           scoreChangesRef.current.delete(key);
         }
       });
+      // Keep invalid cells pending.  They are deliberately not sent to the
+      // database while a person is still typing, and will save once corrected.
+      invalidChanges.forEach((change) => {
+        const key = `${change.examId}|${change.studentId}|${change.subject.toLowerCase()}`;
+        if (!scoreChangesRef.current.has(key)) scoreChangesRef.current.set(key, change);
+      });
       const hasNewerEdits = getPendingScoreChanges(
         marksDataRef.current,
         workspace?.id || exam.id
@@ -733,7 +749,11 @@ export default function AdminExams() {
       dirtyRef.current = hasNewerEdits;
       setDirty(hasNewerEdits);
       setLastSavedAt(new Date());
-      if (!automatic) toast.success('Results saved', `${changedCells.length} score change(s) saved.`);
+      if (!automatic && invalidChanges.length) {
+        toast.error('Some scores need attention', 'Class scores must be 0–50 and exam scores must be 0–100. Correct the highlighted cells, then save again.');
+      } else if (!automatic) {
+        toast.success('Results saved', `${changedCells.length} score change(s) saved.`);
+      }
     } catch (err) {
       dirtyRef.current = true;
       setDirty(true);
@@ -1615,19 +1635,21 @@ export default function AdminExams() {
                             <Fragment key={sbj.subject}>
                               <div className="flex h-11 min-h-11 max-h-11 items-center overflow-hidden border-b border-l border-slate-100 px-1">
                                 <input
-                                  type="number" min="0" max="50" data-score="1"
+                                  type="number" min="0" max="50" step="0.01" data-score="1"
                                   value={sc.classScore}
                                   onChange={(e) => setScore(rowIndex, sbj.subject, 'classScore', e.target.value)}
-                                  className="input h-8 w-full rounded-lg px-1.5 text-center text-xs"
+                                  aria-invalid={t.invalid || undefined}
+                                  className={`input h-8 w-full rounded-lg px-1.5 text-center text-xs ${t.invalid ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100' : ''}`}
                                   placeholder="0-50"
                                 />
                               </div>
                               <div className="flex h-11 min-h-11 max-h-11 items-center overflow-hidden border-b border-slate-100 px-1">
                                 <input
-                                  type="number" min="0" max="100" data-score="1"
+                                  type="number" min="0" max="100" step="0.01" data-score="1"
                                   value={sc.examScoreInput}
                                   onChange={(e) => setScore(rowIndex, sbj.subject, 'examScoreInput', e.target.value)}
-                                  className="input h-8 w-full rounded-lg px-1.5 text-center text-xs"
+                                  aria-invalid={t.invalid || undefined}
+                                  className={`input h-8 w-full rounded-lg px-1.5 text-center text-xs ${t.invalid ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100' : ''}`}
                                   placeholder="0-100"
                                 />
                               </div>
