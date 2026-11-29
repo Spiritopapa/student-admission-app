@@ -1054,10 +1054,6 @@ export default function AdminExams() {
       .map((entry) => {
         const student = entry.row.student;
         const name = buildStudentName(student.first_name, student.middle_name, student.last_name);
-        const studentPhoto = photoUrl(student.student_photo_url);
-        const photoCell = studentPhoto
-          ? `<img class="student-photo" src="${esc(studentPhoto)}" alt="${esc(name)} photo" />`
-          : '<span class="photo-placeholder">—</span>';
         const scores = entry.subjectScores
           .map(
             (score) =>
@@ -1073,7 +1069,6 @@ export default function AdminExams() {
         const rank = rankByStudentId.get(student.student_id);
         return `<tr>
           <td class="left">${esc(student.student_id)}</td>
-          <td class="photo-cell">${photoCell}</td>
           <td class="left">${esc(name)}</td>
           ${scores}
           <td>${average == null ? '-' : `${average.toFixed(1)}%`}</td>
@@ -1094,9 +1089,6 @@ export default function AdminExams() {
         th,td{border:1px solid #cbd5e1;padding:4px 5px;text-align:center;font-size:9px}
         th{background:#eef2ff;color:#312e81;font-weight:700}
         .left{text-align:left}
-        .photo-cell{padding:2px}
-        .student-photo{display:block;width:38px;height:46px;margin:auto;border-radius:4px;object-fit:cover}
-        .photo-placeholder{color:#94a3b8}
         thead{display:table-header-group}
         tr{page-break-inside:avoid}
         @media print{body{margin:0}}
@@ -1105,7 +1097,7 @@ export default function AdminExams() {
       <p class="meta">${esc(workspace.name)} · ${esc(workspace.academic_year || '')} · ${esc(termLabel(workspace.term))}</p>
       <p class="meta">Class: ${esc(workspaceClass)} · ${isSingleSubjectSheet ? `Subject: ${esc(selectedSubject)} · ` : ''}Students: ${reportRows.length}${dirty ? ' · Includes unsaved score changes' : ''}</p>
       <table><thead>
-        <tr><th rowspan="2">Student ID</th><th rowspan="2">Photo</th><th rowspan="2">Student Name</th>
+        <tr><th rowspan="2">Student ID</th><th rowspan="2">Student Name</th>
           ${subjectHeaders}
           <th rowspan="2">${isSingleSubjectSheet ? 'Total' : 'Average'}</th><th rowspan="2">Grade</th><th rowspan="2">Rank</th>
         </tr>
