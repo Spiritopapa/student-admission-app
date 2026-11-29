@@ -172,7 +172,7 @@ export default function AdminExams() {
     return unique;
   };
 
-  const load = async () => {
+  const load = async ({ includeResultCounts = true } = {}) => {
     if (!schoolId) return;
     setLoading(true);
     let examRows;
@@ -208,15 +208,21 @@ export default function AdminExams() {
         examIds.length
           ? supabase.from('applications').select('class_applying').eq('school_id', schoolId).eq('status', 'admitted')
           : Promise.resolve({ data: [], error: null }),
-        examIds.length
+        examIds.length && includeResultCounts
           ? supabase.rpc('get_exam_result_counts', {
               p_school_id: schoolId,
               p_exam_ids: examIds,
             })
           : Promise.resolve({ data: [], error: null }),
       ]);
-      const queryError = classesError || examSubjectsError || applicationsError || resultCountsError;
+      // The result total is only a display metric. Never let a slow aggregate
+      // prevent score entry or show a failure toast after a realtime score
+      // update. The score-sheet save itself is independent of this query.
+      const queryError = classesError || examSubjectsError || applicationsError;
       if (queryError) throw new Error(queryError.message);
+      if (resultCountsError) {
+        console.warn('Could not refresh examination result counts.', resultCountsError.message);
+      }
       setClasses(classRows || []);
 
       const resultCounts = {};
@@ -274,7 +280,9 @@ export default function AdminExams() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schoolId]);
-  useDashboardRealtimeRefresh('adminExams', load, Boolean(schoolId));
+  // A score save triggers this refresh. Rebuild the light summary immediately,
+  // but do not rerun the potentially expensive aggregate count on every mark.
+  useDashboardRealtimeRefresh('adminExams', () => load({ includeResultCounts: false }), Boolean(schoolId));
 
   const set = (key) => (e) => setExamForm((f) => ({ ...f, [key]: e.target.value }));
 
