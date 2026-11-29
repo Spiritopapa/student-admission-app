@@ -190,7 +190,130 @@ export default function AdminExams() {
     return unique;
   };
 
-  const load = async ({ includeResultCounts = true } = {}) => {
+  const applyOverview = (rows) => {
+    const meta = {};
+    (rows || []).forEach((row) => {
+      const subjectCount = Number(row.subject_count) || 0;
+      const students = Number(row.student_count) || 0;
+      const results = Number(row.result_count) || 0;
+      meta[row.exam_id] = {
+        subjectCount,
+        classCoverage: Number(row.class_coverage) || 0,
+        classNames: Array.isArray(row.class_names) ? row.class_names.filter(Boolean) : [],
+        results,
+        recordedSlots: subjectCount ? results : 0,
+        expectedSlots: subjectCount * students,
+        students,
+      };
+    });
+    setExamMeta(meta);
+  };
+
+  // Used only when get_exam_overview is not installed yet. Subject rows are
+  // read per exam so one slow statement cannot discard the whole list, and a
+  // slow student-count read cannot hide subjects that already loaded.
+  const loadLegacySummary = async (examRows) => {
+    const { data: classRows, error: classesError } = await supabase
+      .from('classes')
+      .select('id, name')
+      .eq('school_id', schoolId)
+      .order('name');
+    if (classesError) throw new Error(classesError.message);
+    setClasses(classRows || []);
+
+    const examSubjectRows = [];
+    let subjectTimeouts = 0;
+    for (let index = 0; index < examRows.length; index += 4) {
+      const slice = examRows.slice(index, index + 4);
+      const results = await Promise.all(slice.map((exam) => (
+        supabase.from('exam_subjects').select('exam_id, class_name, subject').eq('exam_id', exam.id)
+      )));
+      results.forEach((result) => {
+        if (!result.error) {
+          examSubjectRows.push(...(result.data || []));
+          return;
+        }
+        if (isStatementTimeout(result.error)) {
+          subjectTimeouts += 1;
+          return;
+        }
+        throw new Error(result.error.message);
+      });
+    }
+    if (subjectTimeouts && !examSubjectRows.length && examRows.length) {
+      throw new Error('canceling statement due to statement timeout');
+    }
+
+    const publish = (studentsByClass, resultCounts) => {
+      const byExam = {};
+      examRows.forEach((exam) => {
+        byExam[exam.id] = { subjects: new Set(), classes: new Set(), coversAll: false, results: resultCounts[exam.id] || 0 };
+      });
+      examSubjectRows.forEach((row) => {
+        const entry = byExam[row.exam_id];
+        if (!entry) return;
+        entry.subjects.add(row.subject);
+        if (row.class_name) entry.classes.add(row.class_name);
+        else entry.coversAll = true;
+      });
+      const meta = {};
+      examRows.forEach((exam) => {
+        const entry = byExam[exam.id];
+        const subjectCount = entry.subjects.size;
+        const covered = entry.coversAll && studentsByClass
+          ? new Set(Object.keys(studentsByClass))
+          : entry.classes;
+        let students = 0;
+        if (studentsByClass) covered.forEach((className) => { students += studentsByClass[className] || 0; });
+        meta[exam.id] = {
+          subjectCount,
+          classCoverage: covered.size,
+          classNames: [...covered],
+          results: entry.results,
+          recordedSlots: subjectCount ? entry.results : 0,
+          expectedSlots: subjectCount * students,
+          students,
+        };
+      });
+      setExamMeta(meta);
+    };
+
+    publish(null, {});
+
+    const [resultCountResult, applicationsResult] = await Promise.all([
+      examRows.length
+        ? supabase.rpc('get_exam_result_counts', {
+            p_school_id: schoolId,
+            p_exam_ids: examRows.map((exam) => exam.id),
+          })
+        : Promise.resolve({ data: [], error: null }),
+      examRows.length
+        ? supabase.from('applications').select('class_applying').eq('school_id', schoolId).eq('status', 'admitted')
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (resultCountResult.error && !isStatementTimeout(resultCountResult.error)) {
+      console.warn('Could not refresh examination result counts.', resultCountResult.error.message);
+    }
+    if (applicationsResult.error) {
+      console.warn('Could not count admitted students for the exam summary.', applicationsResult.error.message);
+    }
+    const resultCounts = {};
+    if (!resultCountResult.error) {
+      (resultCountResult.data || []).forEach((row) => {
+        resultCounts[row.exam_id] = Number(row.result_count) || 0;
+      });
+    }
+    let studentsByClass = null;
+    if (!applicationsResult.error) {
+      studentsByClass = {};
+      (applicationsResult.data || []).forEach((row) => {
+        studentsByClass[row.class_applying] = (studentsByClass[row.class_applying] || 0) + 1;
+      });
+    }
+    publish(studentsByClass, resultCounts);
+  };
+
+  const load = async () => {
     if (!schoolId) return;
     setLoading(true);
     let examRows;
@@ -203,7 +326,6 @@ export default function AdminExams() {
       if (error) throw new Error(error.message);
       examRows = data || [];
       setExams(examRows);
-      setExamMeta({});
     } catch (err) {
       toast.error('Could not load exams', err.message);
       setLoading(false);
@@ -212,83 +334,20 @@ export default function AdminExams() {
     setLoading(false);
 
     try {
-      const examIds = examRows.map((exam) => exam.id);
-      const [
-        { data: classRows, error: classesError },
-        { data: examSubjectRows, error: examSubjectsError },
-        { data: appRows, error: applicationsError },
-        { data: resultCountRows, error: resultCountsError },
-      ] = await Promise.all([
+      const [{ data: classRows, error: classesError }, overview] = await Promise.all([
         supabase.from('classes').select('id, name').eq('school_id', schoolId).order('name'),
-        examIds.length
-          ? supabase.from('exam_subjects').select('exam_id, class_name, subject').in('exam_id', examIds)
-          : Promise.resolve({ data: [], error: null }),
-        examIds.length
-          ? supabase.from('applications').select('class_applying').eq('school_id', schoolId).eq('status', 'admitted')
-          : Promise.resolve({ data: [], error: null }),
-        examIds.length && includeResultCounts
-          ? supabase.rpc('get_exam_result_counts', {
-              p_school_id: schoolId,
-              p_exam_ids: examIds,
-            })
-          : Promise.resolve({ data: [], error: null }),
+        supabase.rpc('get_exam_overview', { p_school_id: schoolId }),
       ]);
-      // The result total is only a display metric. Never let a slow aggregate
-      // prevent score entry or show a failure toast after a realtime score
-      // update. The score-sheet save itself is independent of this query.
-      const queryError = classesError || examSubjectsError || applicationsError;
-      if (queryError) throw new Error(queryError.message);
-      if (resultCountsError) {
-        console.warn('Could not refresh examination result counts.', resultCountsError.message);
-      }
+      if (classesError) throw new Error(classesError.message);
       setClasses(classRows || []);
-
-      const resultCounts = {};
-      (resultCountRows || []).forEach((row) => {
-        resultCounts[row.exam_id] = Number(row.result_count) || 0;
-      });
-
-      // Completion / coverage metrics per exam (read-only workload analysis).
-      const studentsByClass = {};
-      (appRows || []).forEach((a) => {
-        studentsByClass[a.class_applying] = (studentsByClass[a.class_applying] || 0) + 1;
-      });
-      const byExam = {};
-      (examRows || []).forEach((ex) => {
-        byExam[ex.id] = {
-          subjects: new Set(),
-          classes: new Set(),
-          coversAll: false,
-          results: resultCounts[ex.id],
-        };
-      });
-      (examSubjectRows || []).forEach((es) => {
-        const m = byExam[es.exam_id];
-        if (!m) return;
-        m.subjects.add(es.subject);
-        if (es.class_name) m.classes.add(es.class_name);
-        else m.coversAll = true;
-      });
-      const meta = {};
-      (examRows || []).forEach((ex) => {
-        const m = byExam[ex.id];
-        const subjectCount = m.subjects.size;
-        const covered = m.coversAll ? new Set(Object.keys(studentsByClass)) : m.classes;
-        let students = 0;
-        covered.forEach((c) => {
-          students += studentsByClass[c] || 0;
-        });
-        meta[ex.id] = {
-          subjectCount,
-          classCoverage: covered.size,
-          classNames: [...covered],
-          results: m.results,
-          recordedSlots: subjectCount ? m.results : 0,
-          expectedSlots: subjectCount * students,
-          students,
-        };
-      });
-      setExamMeta(meta);
+      const overviewMissing = overview.error?.code === 'PGRST202'
+        || overview.error?.message?.toLowerCase().includes('get_exam_overview');
+      if (overview.error && !overviewMissing) throw new Error(overview.error.message);
+      if (!overview.error) {
+        applyOverview(overview.data);
+        return;
+      }
+      await loadLegacySummary(examRows);
     } catch (err) {
       toast.error('Could not load exam summary', err.message);
     }
@@ -298,12 +357,10 @@ export default function AdminExams() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schoolId]);
-  // A score save triggers this refresh. Rebuild the light summary immediately,
-  // but do not rerun the potentially expensive aggregate count on every mark.
-  // A saved score emits a realtime event. Do not reload the entire exam list
-  // while its score sheet is open; that expensive refresh was the source of
-  // repeated timeout notifications during normal data entry.
-  useDashboardRealtimeRefresh('adminExams', () => load({ includeResultCounts: false }), Boolean(schoolId && !workspace));
+  // A saved score emits a realtime event. Do not reload the exam list while
+  // its score sheet is open; that refresh was the source of repeated timeout
+  // notifications during normal data entry.
+  useDashboardRealtimeRefresh('adminExams', () => load(), Boolean(schoolId && !workspace));
 
   const set = (key) => (e) => setExamForm((f) => ({ ...f, [key]: e.target.value }));
 
