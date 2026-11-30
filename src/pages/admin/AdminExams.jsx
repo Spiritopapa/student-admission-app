@@ -1706,14 +1706,17 @@ export default function AdminExams() {
                     const studentPhoto = photoUrl(row.student.student_photo_url);
                     const initials = `${row.student.first_name?.[0] || ''}${row.student.last_name?.[0] || ''}`.toUpperCase();
                     return (
-                      <div key={row.student.id} className="flex h-11 shrink-0 items-center overflow-hidden border-b border-slate-100 bg-white px-2">
+                      <div key={row.student.id} className="flex h-11 shrink-0 items-center overflow-visible border-b border-slate-100 bg-white px-2">
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                           {studentPhoto ? (
-                            <img
-                              src={studentPhoto}
-                              alt={`${studentName} photo`}
-                              className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-slate-200"
-                            />
+                            <div className="group relative z-10 h-8 w-8 shrink-0 transition-[z-index] group-hover:z-30">
+                              <img
+                                src={studentPhoto}
+                                alt={`${studentName} photo`}
+                                title="Hover to enlarge photo"
+                                className="h-8 w-8 cursor-zoom-in rounded-full object-cover ring-1 ring-slate-200 transition duration-300 ease-out group-hover:scale-[2.5] group-hover:shadow-xl group-hover:ring-2 group-hover:ring-brand-300"
+                              />
+                            </div>
                           ) : (
                             <span
                               aria-hidden="true"
