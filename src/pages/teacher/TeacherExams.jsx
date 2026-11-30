@@ -529,7 +529,37 @@ return (
                   {saving ? 'Saving scores...' : dirty ? 'Changes will save automatically' : lastSavedAt ? 'Saved · background refresh every 5 seconds' : 'Auto-save enabled · refresh every 5 seconds'}
                 </span>
               </div>
-              <table className="w-full">
+              <div className="divide-y divide-slate-100 md:hidden">
+                {rows.map((r, i) => {
+                  const t = totalsOf(r);
+                  return (
+                    <section key={r.student.student_id} className="space-y-3 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-800">{buildStudentName(r.student.first_name, r.student.middle_name, r.student.last_name)}</p>
+                          <p className="font-mono text-[11px] text-slate-400">#{i + 1} · {r.student.student_id}</p>
+                        </div>
+                        {t.total != null ? <Badge tone={gradeTone(t.perf?.cls)}>{t.perf?.grade || '—'}</Badge> : <span className="text-sm text-slate-300">—</span>}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <label className="min-w-0 text-xs font-medium text-slate-500">
+                          Class score (0–50)
+                          <ScoreInput value={r.classScore} onChange={(v) => setRow(i, 'classScore', v)} max="50" invalid={t.invalid} className="mt-1 w-full" />
+                        </label>
+                        <label className="min-w-0 text-xs font-medium text-slate-500">
+                          Exam score (0–100)
+                          <ScoreInput value={r.examScoreInput} onChange={(v) => setRow(i, 'examScoreInput', v)} max="100" invalid={t.invalid} className="mt-1 w-full" />
+                        </label>
+                      </div>
+                      <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                        <span className="text-slate-500">Total</span>
+                        <span className="font-semibold text-slate-700">{t.total != null ? t.total.toFixed(1) : '—'}</span>
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+              <table className="hidden w-full md:table">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
                     <th className="px-3 py-2">No.</th>
@@ -577,7 +607,7 @@ return (
   );
 }
 
-function ScoreInput({ value, onChange, max, invalid = false }) {
+function ScoreInput({ value, onChange, max, invalid = false, className = '' }) {
   return (
     <input
       type="number"
@@ -587,7 +617,7 @@ function ScoreInput({ value, onChange, max, invalid = false }) {
       value={value}
       onChange={(e) => onChange(e.target.value)}
       aria-invalid={invalid || undefined}
-      className={`w-24 rounded-lg border bg-white px-2 py-1 text-right text-sm ${invalid ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100' : 'border-slate-200'}`}
+      className={`w-24 rounded-lg border bg-white px-2 py-1 text-right text-sm ${invalid ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100' : 'border-slate-200'} ${className}`}
       placeholder="—"
     />
   );
