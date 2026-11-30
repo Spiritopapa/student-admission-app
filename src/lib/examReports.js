@@ -98,6 +98,16 @@ function computeClassPosition(allResults, classStudentIds, studentId) {
   const idx = sorted.findIndex((s) => s.sid === studentId);
   return idx >= 0 ? idx + 1 : null;
 }
+
+const DEFAULT_REPORT_DISPLAY_OPTIONS = {
+  dateOfBirth: true,
+  position: true,
+  overallGrade: true,
+};
+
+function resolveReportDisplayOptions(options) {
+  return { ...DEFAULT_REPORT_DISPLAY_OPTIONS, ...(options || {}) };
+}
 const REPORT_CSS = `body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:0;}
 .rc{max-width:794px;margin:0 auto;padding:18px 0;}
 .rc-top{height:8px;background:linear-gradient(90deg,#4f46e5,#818cf8);border-radius:6px 6px 0 0;}
@@ -140,7 +150,7 @@ table.rc-scores{width:calc(100% - 36px);margin:6px 18px;border-collapse:collapse
 .rc-foot{display:flex;justify-content:center;margin:0 18px;font-size:9px;color:#94a3b8;page-break-inside:avoid;}
 `;
 
-function reportHeaderHtml(school, exam, app, name, positionDisplay) {
+function reportHeaderHtml(school, exam, app, name, positionDisplay, displayOptions) {
   const logo = school.schoolLogoUrl
     ? `<img class="rc-logo" src="${esc(school.schoolLogoUrl)}" alt="logo" />`
     : '<div class="rc-seal">SCHOOL</div>';
@@ -175,11 +185,11 @@ function reportHeaderHtml(school, exam, app, name, positionDisplay) {
     <div class="rc-info">
       <table>
         <tr><td class="lbl">Gender</td><td>${esc(app.gender || '-')}</td></tr>
-        <tr><td class="lbl">Date of Birth</td><td>${esc(formatDate(app.date_of_birth))}</td></tr>
+        ${displayOptions.dateOfBirth ? `<tr><td class="lbl">Date of Birth</td><td>${esc(formatDate(app.date_of_birth))}</td></tr>` : ''}
         <tr><td class="lbl">Interest</td><td>${esc(app.interest_display || '-')}</td></tr>
         <tr><td class="lbl">Attitude</td><td>${esc(app.attitude_display || '-')}</td></tr>
         <tr><td class="lbl">Conduct</td><td>${esc(app.conduct_display || '-')}</td></tr>
-        <tr><td class="lbl">Position in Class</td><td><span class="rc-pos">${esc(positionDisplay)}</span></td></tr>
+        ${displayOptions.position ? `<tr><td class="lbl">Position in Class</td><td><span class="rc-pos">${esc(positionDisplay)}</span></td></tr>` : ''}
       </table>
     </div>
   </div>`;
@@ -195,6 +205,7 @@ function renderReportCardHTML({
   details,
   classIds,
   attendanceRows,
+  displayOptions: rawDisplayOptions,
 }) {
   if (!app) return '<p>Student not found.</p>';
   if (!exam) return '<p>Exam not found.</p>';
@@ -269,6 +280,7 @@ function renderReportCardHTML({
   // Resolve it with photoUrl() like everywhere else in the app, otherwise the
   // <img src> points at a relative path that 404s and the photo never shows.
   const studentPhotoSrc = photoUrl(app.student_photo_url) || '';
+  const displayOptions = resolveReportDisplayOptions(rawDisplayOptions);
   const photoHtml = studentPhotoSrc
     ? `<img class="rc-photo" src="${esc(studentPhotoSrc)}" alt="student" />`
     : '<div class="rc-photo-ph"></div>';
@@ -284,7 +296,8 @@ ${reportHeaderHtml(
       conduct_display: toTitle(conduct),
     },
     name,
-    positionDisplay
+    positionDisplay,
+    displayOptions
   )}
   <div class="rc-student">${photoHtml}</div>
   ${attTotal > 0 ? `<div class="rc-att">Attendance: <b>${present} present</b> / ${absent} absent (${attPct}%)</div>` : ''}
@@ -297,8 +310,8 @@ ${reportHeaderHtml(
   <div class="rc-summary">
     <div><span>Total Score</span><b>${total.toFixed(1)}</b></div>
     <div><span>Average</span><b>${average.toFixed(1)}%</b></div>
-    <div><span>Grade</span><b>${esc(avgGrade.grade)}</b></div>
-    <div><span>Position</span><b>${esc(positionDisplay)}</b></div>
+    ${displayOptions.overallGrade ? `<div><span>Overall Grade</span><b>${esc(avgGrade.grade)}</b></div>` : ''}
+    ${displayOptions.position ? `<div><span>Position</span><b>${esc(positionDisplay)}</b></div>` : ''}
   </div>
   ${gradingKey ? `<div class="rc-key"><b>Grading Key:</b> ${gradingKey}</div>` : ''}
   <div class="rc-remarks">
@@ -317,7 +330,7 @@ ${reportHeaderHtml(
 </body></html>`;
 }
 
-export async function buildReportCardHTML({ examId, studentId, schoolId }) {
+export async function buildReportCardHTML({ examId, studentId, schoolId, displayOptions }) {
   let appQuery = supabase.from('applications').select('*').eq('student_id', studentId);
   if (schoolId) appQuery = appQuery.eq('school_id', schoolId);
   const app = unwrapQuery(await appQuery.maybeSingle());
@@ -377,10 +390,11 @@ export async function buildReportCardHTML({ examId, studentId, schoolId }) {
     details,
     classIds,
     attendanceRows,
+    displayOptions,
   });
 }
 
-export async function buildReportCardsHTML({ exam, schoolId, students, className = '' }) {
+export async function buildReportCardsHTML({ exam, schoolId, students, className = '', displayOptionsByClass = {} }) {
   if (!schoolId) throw new Error('School is not available.');
   if (!students.length) return [];
 
@@ -481,6 +495,7 @@ export async function buildReportCardsHTML({ exam, schoolId, students, className
       details: detailsByStudent.get(app.student_id),
       classIds: classIdsByName.get(app.class_applying || '') || new Set(),
       attendanceRows: attendanceByStudent.get(app.student_id) || [],
+      displayOptions: displayOptionsByClass[app.class_applying || ''] || displayOptionsByClass.all,
     });
   });
   return docs.filter((html) => html.includes('class="rc"'));

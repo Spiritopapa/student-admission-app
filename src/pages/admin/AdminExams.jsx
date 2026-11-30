@@ -20,6 +20,7 @@ import { useDashboardRealtimeRefresh } from '../../hooks/useDashboardRealtimeRef
 import { parseExamScore } from '../../lib/examScores';
 
 const EMPTY_META = { subjectCount: 0, classCoverage: 0, classNames: [], results: 0, recordedSlots: 0, expectedSlots: 0, students: 0 };
+const DEFAULT_REPORT_FIELD_OPTIONS = { dateOfBirth: true, position: true, overallGrade: true };
 // Score entry owns the values currently on screen. Background reads are kept
 // out of this workflow so a delayed database response can never overwrite an
 // in-progress mark or create a competing request.
@@ -166,6 +167,7 @@ export default function AdminExams() {
   const [transcriptBusy, setTranscriptBusy] = useState(false);
   const [transcriptBatchBusy, setTranscriptBatchBusy] = useState(false);
   const [reportClassFilter, setReportClassFilter] = useState('');
+  const [reportFieldOptionsByClass, setReportFieldOptionsByClass] = useState({ all: DEFAULT_REPORT_FIELD_OPTIONS });
   const [transcriptClassFilter, setTranscriptClassFilter] = useState('');
 
   // Subjects that apply to the selected class: class-specific rows plus
@@ -681,6 +683,24 @@ export default function AdminExams() {
   const transcriptStudentList = transcriptClassFilter
     ? transcriptStudents.filter((s) => s.class_applying === transcriptClassFilter)
     : transcriptStudents;
+  const reportFieldKey = reportClassFilter || 'all';
+  const reportFieldOptions = {
+    ...DEFAULT_REPORT_FIELD_OPTIONS,
+    ...(reportFieldOptionsByClass.all || {}),
+    ...(reportClassFilter ? reportFieldOptionsByClass[reportFieldKey] || {} : {}),
+  };
+  const setReportFieldOption = (field, checked) => {
+    setReportFieldOptionsByClass((current) => ({
+      ...current,
+      [reportFieldKey]: {
+        ...DEFAULT_REPORT_FIELD_OPTIONS,
+        ...(current.all || {}),
+        ...(current[reportFieldKey] || {}),
+        [field]: checked,
+      },
+    }));
+    setReportHtml('');
+  };
 
   // Effective grading scale for the class currently open in the marks sheet:
   // class override -> school-wide -> system defaults.
@@ -1299,7 +1319,9 @@ export default function AdminExams() {
     }
     setReportBusy(true);
     try {
-      const html = await buildReportCardHTML({ examId: reportExam.id, studentId: reportStudentId, schoolId });
+      const selectedStudent = reportStudents.find((student) => student.student_id === reportStudentId);
+      const displayOptions = reportFieldOptionsByClass[selectedStudent?.class_applying || ''] || reportFieldOptionsByClass.all;
+      const html = await buildReportCardHTML({ examId: reportExam.id, studentId: reportStudentId, schoolId, displayOptions });
       setReportHtml(html);
     } catch (err) {
       toast.error('Could not build report card', err.message);
@@ -1358,6 +1380,7 @@ export default function AdminExams() {
         schoolId,
         students: list,
         className: reportClassFilter,
+        displayOptionsByClass: reportFieldOptionsByClass,
       });
       if (!docs.length) throw new Error('No report cards could be generated.');
       printHtmlDoc('Report Cards - All Students', docs.join('<div style="page-break-after:always;"></div>'));
@@ -2257,6 +2280,29 @@ export default function AdminExams() {
             </Button>
           </div>
         </div>
+        <fieldset className="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+          <legend className="px-1 text-sm font-semibold text-slate-700">Report card fields {reportClassFilter ? `for ${reportClassFilter}` : 'for all classes'}</legend>
+          <p className="mb-3 text-xs text-slate-500">
+            Choose which details appear when previewing or printing {reportClassFilter ? `${reportClassFilter} report cards` : 'report cards'}. A class-specific choice overrides the all-classes choice.
+          </p>
+          <div className="flex flex-wrap gap-x-5 gap-y-2">
+            {[
+              ['dateOfBirth', 'Date of birth'],
+              ['position', 'Position'],
+              ['overallGrade', 'Overall grade'],
+            ].map(([field, label]) => (
+              <label key={field} className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={reportFieldOptions[field]}
+                  onChange={(event) => setReportFieldOption(field, event.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         {reportHtml ? (
           <div className="mt-4 overflow-hidden rounded-xl border border-slate-200">
             <iframe title="Report preview" srcDoc={reportHtml} className="h-[65vh] w-full bg-white" />
