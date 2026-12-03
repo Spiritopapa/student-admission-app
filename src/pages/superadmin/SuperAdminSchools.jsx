@@ -4,7 +4,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
-import { PageHeader, Card, Spinner, EmptyState, SearchInput, Badge, Button, Input, Select, Switch } from '../../components/ui';
+import { PageHeader, Spinner, EmptyState, SearchInput, Badge, Button, Input, Select, Switch } from '../../components/ui';
+import { GlassCard } from '../../components/glass-ui';
 import { Modal, ConfirmDialog, Alert } from '../../components/ui-extras';
 import { PhotoUpload } from '../../components/PhotoUpload';
 import { supabase } from '../../lib/supabase';
@@ -124,7 +125,7 @@ export default function SuperAdminSchools() {
       rows.filter(
         (row) =>
           !query ||
-          row.name.toLowerCase().includes(query.toLowerCase()) ||
+          (row.name || '').toLowerCase().includes(query.toLowerCase()) ||
           (row.registration_id || '').toLowerCase().includes(query.toLowerCase()) ||
           (row.email || '').toLowerCase().includes(query.toLowerCase())
       ),
