@@ -9,7 +9,6 @@ import { GlassCard, GlassStatCard, GlassSection } from '../../components/glass-u
 import {
   fetchStudentFees,
   fetchStudentTransactions,
-  fetchStudentReceipts,
   fetchStudentAttendance,
   fetchActiveAnnouncements,
   fetchExamsForStudent,
@@ -24,7 +23,7 @@ import { useDashboardRealtimeRefresh } from '../../hooks/useDashboardRealtimeRef
 
 const fade = {
   hidden: { opacity: 0, y: 18 },
-  show: (i = 0) => ({ opacity: 1, y: 0, transition: { duration: 0.45, delay: i * 0.08 } }),
+  show: (i = 0) => ({ opacity: 1, y: 0, transition: { duration: 0.16, delay: Math.min(i, 4) * 0.03 } }),
 };
 
 export default function StudentHome() {
@@ -41,24 +40,23 @@ export default function StudentHome() {
     let cancelled = false;
     const load = async () => {
       const studentId = application.student_id;
-      const [fees, txs, , attendance, announcements, exams] = await Promise.all([
+      const [fees, txs, attendance, announcements, exams] = await Promise.all([
         fetchStudentFees(studentId),
         fetchStudentTransactions(studentId),
-        fetchStudentReceipts(studentId),
         fetchStudentAttendance(studentId),
         fetchActiveAnnouncements(application.school_id),
         fetchExamsForStudent(application.school_id),
       ]);
 
       let performance = null;
-      for (const exam of exams) {
-        const results = await fetchResultsForExam(studentId, exam.id);
-        if (results.length) {
-          const avg =
-            results.reduce((s, r) => s + Number(r.marks_obtained || 0), 0) / results.length;
-          performance = { exam, average: Math.round(avg), level: getPerformanceLevel(avg) };
-          break;
-        }
+      const resultSets = await Promise.all(
+        exams.map(async (exam) => ({ exam, results: await fetchResultsForExam(studentId, exam.id) }))
+      );
+      const firstWithResults = resultSets.find((row) => row.results.length);
+      if (firstWithResults) {
+        const { exam, results } = firstWithResults;
+        const avg = results.reduce((s, r) => s + Number(r.marks_obtained || 0), 0) / results.length;
+        performance = { exam, average: Math.round(avg), level: getPerformanceLevel(avg) };
       }
 
       const year = currentAcademicYear();

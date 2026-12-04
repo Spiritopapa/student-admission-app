@@ -15,6 +15,30 @@ import { submitSupportReport } from '../lib/api';
 import { Modal, Alert } from '../components/ui-extras';
 import { Input, Select, Button } from '../components/ui';
 import { ModuleLockProvider } from '../context/ModuleLockContext';
+import { prefetchRoute } from '../lib/routePrefetch';
+
+const LOCK_CACHE_PREFIX = 'sr-module-locks:';
+
+function readCachedLocks(schoolId) {
+  if (!schoolId) return null;
+  try {
+    const raw = sessionStorage.getItem(LOCK_CACHE_PREFIX + schoolId);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedLocks(schoolId, names) {
+  if (!schoolId) return;
+  try {
+    sessionStorage.setItem(LOCK_CACHE_PREFIX + schoolId, JSON.stringify(names));
+  } catch {
+    // Ignore quota and private-mode failures. The live query still applies.
+  }
+}
 
 function compactRoleKey(role) {
   if (role === 'admin' || role === 'sub_admin') return 'admin';
@@ -85,8 +109,12 @@ export function DashboardLayout() {
   };
 
   const roleKey = compactRoleKey(profile?.role);
-  const [lockedModuleNames, setLockedModuleNames] = useState([]);
-  const [moduleLocksLoading, setModuleLocksLoading] = useState(true);
+  const [lockedModuleNames, setLockedModuleNames] = useState(() => readCachedLocks(profile?.school_id) || []);
+  const [moduleLocksLoading, setModuleLocksLoading] = useState(() => {
+    if (compactRoleKey(profile?.role) === 'super_admin') return false;
+    if (profile?.school_id && readCachedLocks(profile.school_id)) return false;
+    return true;
+  });
   const [lockSchoolId, setLockSchoolId] = useState(null);
   const [lockSchoolResolved, setLockSchoolResolved] = useState(false);
 
@@ -147,7 +175,13 @@ export function DashboardLayout() {
       return;
     }
     let cancelled = false;
-    setModuleLocksLoading(true);
+    const cached = readCachedLocks(lockSchoolId);
+    if (cached) {
+      setLockedModuleNames(cached);
+      setModuleLocksLoading(false);
+    } else {
+      setModuleLocksLoading(true);
+    }
     supabase
       .from('school_modules')
       .select('module_name')
@@ -155,7 +189,11 @@ export function DashboardLayout() {
       .eq('is_locked', true)
       .then(({ data, error }) => {
         if (cancelled) return;
-        if (!error) setLockedModuleNames((data || []).map((r) => r.module_name));
+        if (!error) {
+          const names = (data || []).map((r) => r.module_name);
+          setLockedModuleNames(names);
+          writeCachedLocks(lockSchoolId, names);
+        }
         setModuleLocksLoading(false);
       });
     return () => {
@@ -308,6 +346,8 @@ export function DashboardLayout() {
               } ${collapsed ? 'justify-center px-2' : ''}`
             }
             title={collapsed ? item.label : undefined}
+            onMouseEnter={() => prefetchRoute(item.path)}
+            onFocus={() => prefetchRoute(item.path)}
           >
             <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
             {!collapsed ? <span className="truncate">{item.label}</span> : null}

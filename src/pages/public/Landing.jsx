@@ -20,6 +20,7 @@ import { BrandTagline } from '../../components/Logo';
 import { useAuth } from '../../context/AuthContext';
 import { roleBasePath } from '../../lib/nav';
 import { GlassCard, GlassBadge } from '../../components/glass-ui';
+import { prefetchRoute } from '../../lib/routePrefetch';
 
 const fadeUp = {
   hidden: { opacity: 0, y: 24 },
@@ -123,6 +124,8 @@ export default function Landing() {
             <motion.div variants={fadeUp} custom={3} className="mt-8 flex flex-wrap gap-3">
               <Link
                 to="/apply"
+                onMouseEnter={() => prefetchRoute('/apply')}
+                onFocus={() => prefetchRoute('/apply')}
                 className="btn-primary bg-blend px-6 py-3 text-base shadow-card hover:opacity-95"
               >
                 Apply for Admission

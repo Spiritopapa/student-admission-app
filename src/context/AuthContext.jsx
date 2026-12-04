@@ -369,8 +369,11 @@ export function AuthProvider({ children }) {
       const child = await applyGuards(session.user);
       setUser(session.user);
       setProfile(child.profile);
-      setSchoolBranding(await fetchSchoolBranding(child.profile?.school_id || child.app?.school_id || null));
       setLoading(false);
+      const brandingSchoolId = child.profile?.school_id || child.app?.school_id || null;
+      fetchSchoolBranding(brandingSchoolId).then((branding) => {
+        if (branding) setSchoolBranding(branding);
+      });
       return { user: session.user, ...child };
     } catch (err) {
       console.error('Failed to refresh session:', err);
@@ -406,12 +409,14 @@ export function AuthProvider({ children }) {
             return;
           }
           applyGuards(session.user)
-            .then(async (child) => {
-              const branding = await fetchSchoolBranding(child.profile?.school_id || child.app?.school_id || null);
+            .then((child) => {
               if (!active) return;
               setUser(session.user);
               setProfile((prev) => child.profile || prev);
-              setSchoolBranding(branding);
+              const brandingSchoolId = child.profile?.school_id || child.app?.school_id || null;
+              fetchSchoolBranding(brandingSchoolId).then((branding) => {
+                if (active && branding) setSchoolBranding(branding);
+              });
             })
             .catch((err) => {
               console.error('Failed to restore session after auth state change:', err);
@@ -433,9 +438,13 @@ export function AuthProvider({ children }) {
         if (session?.user) {
           try {
             const child = await applyGuards(session.user);
+            if (!active) return;
             setUser(session.user);
             setProfile(child.profile);
-            setSchoolBranding(await fetchSchoolBranding(child.profile?.school_id || child.app?.school_id || null));
+            const brandingSchoolId = child.profile?.school_id || child.app?.school_id || null;
+            fetchSchoolBranding(brandingSchoolId).then((branding) => {
+              if (active && branding) setSchoolBranding(branding);
+            });
           } catch (err) {
             console.error('Failed to restore session during initial load:', err);
             setUser(null);

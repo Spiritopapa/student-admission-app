@@ -218,7 +218,7 @@ const easeOutExpo = (t) => (t === 1 ? 1 : 1 - Math.pow(2, -10 * t));
 /* Animated counter. Counts 0 → value with an ease-out curve once `started`
  * flips true and re-animates from the current number whenever `value` changes,
  * so live refreshes transition smoothly instead of jumping. */
-function CountUp({ value, started = false, delay = 0, duration = 1050, className = '' }) {
+function CountUp({ value, started = false, delay = 0, duration = 420, className = '' }) {
   const reduced = useReducedMotion();
   const parsed = splitValue(value);
   const [display, setDisplay] = useState(reduced ? parsed?.num : null);
@@ -255,19 +255,19 @@ function CountUp({ value, started = false, delay = 0, duration = 1050, className
 
 export function StatCard({ icon: Icon, tone = 'blue', label, value, sub, onClick, index = 0 }) {
   const t = STAT_TONES[tone] || STAT_TONES.blue;
+  const reducedMotion = useReducedMotion();
   const [entered, setEntered] = useState(false);
-  const delay = Math.min(Math.max(index, 0), 6) * 0.07;
+  const delay = Math.min(Math.max(index, 0), 4) * 0.03;
   const valueSize = String(value ?? '').length > 14 ? 'text-xl' : 'text-2xl';
   return (
     <motion.div
-      initial={{ opacity: 0, y: 18, scale: 0.98 }}
-      whileInView={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.5, delay, ease: 'easeOut' } }}
-      viewport={{ once: true, margin: '0px 0px -40px 0px' }}
+      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+      whileInView={{ opacity: 1, y: 0, transition: { duration: reducedMotion ? 0 : 0.16, delay, ease: 'easeOut' } }}
+      viewport={{ once: true, margin: '0px' }}
       onViewportEnter={() => setEntered(true)}
-      whileHover={{ y: -8, rotateX: 6, rotateY: -4, transition: { duration: 0.2, ease: 'easeOut' } }}
+      whileHover={reducedMotion ? undefined : { y: -2, transition: { duration: 0.12, ease: 'easeOut' } }}
       onClick={onClick}
-      style={{ transformStyle: 'preserve-3d' }}
-      className={`glass-tilt relative overflow-hidden rounded-2xl border bg-white shadow-soft hover:shadow-card ${
+      className={`relative overflow-hidden rounded-2xl border bg-white shadow-soft hover:shadow-card ${
         t.card
       } ${onClick ? 'cursor-pointer' : ''}`}
     >

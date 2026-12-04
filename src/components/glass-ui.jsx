@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 
 /* ------------------------------------------------------------------
    GlassCard — reusable frosted-glass container
@@ -35,13 +35,15 @@ export const GlassCard = forwardRef(function GlassCard(
   },
   ref
 ) {
+  const reduced = useReducedMotion();
+  const play = animate && !reduced;
   return (
     <motion.div
       ref={ref}
-      initial={animate ? { opacity: 0, y: initialY } : false}
-      animate={animate ? { opacity: 1, y: 0 } : false}
-      transition={{ duration: 0.45, delay, ease: [0.22, 1, 0.36, 1] }}
-      whileHover={hover ? { y: -2, transition: { duration: 0.2 } } : false}
+      initial={play ? { opacity: 0, y: Math.min(initialY, 8) } : false}
+      animate={play ? { opacity: 1, y: 0 } : false}
+      transition={{ duration: 0.16, delay: Math.min(delay, 0.08), ease: 'easeOut' }}
+      whileHover={hover && !reduced ? { y: -2, transition: { duration: 0.12 } } : false}
       whileTap={hover ? { scale: 0.99 } : false}
       onClick={onClick}
       className={`

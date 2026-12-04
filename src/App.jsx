@@ -1,75 +1,86 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { ProtectedRoute, RoleRoute, PublicOnlyRoute } from './components/guards';
 import { PublicLayout } from './layout/PublicLayout';
 import { DashboardLayout } from './layout/DashboardLayout';
+import { Spinner } from './components/ui';
 import { roleBasePath } from './lib/nav';
-
+import { routeLoader } from './lib/routePrefetch';
 import Landing from './pages/public/Landing';
 import Login from './pages/public/Login';
-import Register from './pages/public/Register';
-import ForgotPassword from './pages/public/ForgotPassword';
-import Apply from './pages/public/Apply';
-import VerifyReceipt from './pages/public/VerifyReceipt';
-import SchoolOnboarding from './pages/public/SchoolOnboarding';
-
-import StudentHome from './pages/student/StudentHome';
-import StudentFees from './pages/student/StudentFees';
-import StudentResults from './pages/student/StudentResults';
-import StudentAttendance from './pages/student/StudentAttendance';
-import StudentAssessments from './pages/student/StudentAssessments';
-import StudentAnnouncements from './pages/student/StudentAnnouncements';
-import StudentProfile from './pages/student/StudentProfile';
-
-import ParentHome from './pages/parent/ParentHome';
-import ParentWards from './pages/parent/ParentWards';
-import ParentFees from './pages/parent/ParentFees';
-import ParentAnnouncements from './pages/parent/ParentAnnouncements';
-import ParentProfile from './pages/parent/ParentProfile';
-
-import AdminHome from './pages/admin/AdminHome';
-import AdminStudents from './pages/admin/AdminStudents';
-import AdminClasses from './pages/admin/AdminClasses';
-import AdminSubjects from './pages/admin/AdminSubjects';
-import AdminTeachers from './pages/admin/AdminTeachers';
-import AdminAccountants from './pages/admin/AdminAccountants';
-import AdminPayslips from './pages/admin/AdminPayslips';
-import AdminParents from './pages/admin/AdminParents';
-import AdminAnnouncements from './pages/admin/AdminAnnouncements';
-import AdminAttendance from './pages/admin/AdminAttendance';
-import AdminExams from './pages/admin/AdminExams';
-import AdminAssessments from './pages/admin/AdminAssessments';
-import AdminGrading from './pages/admin/AdminGrading';
-import AdminFees from './pages/admin/AdminFees';
-import AdminTransport from './pages/admin/AdminTransport';
-import AdminIncomeExpenses from './pages/admin/AdminIncomeExpenses';
-import AdminSmsMonitor from './pages/admin/AdminSmsMonitor';
-import AdminActivityLog from './pages/admin/AdminActivityLog';
-import AdminBackupRestore from './pages/admin/AdminBackupRestore';
-import AdminSettings from './pages/admin/AdminSettings';
-import AdminTimetable from './pages/admin/AdminTimetable';
-
-import TeacherHome from './pages/teacher/TeacherHome';
-import TeacherStudents from './pages/teacher/TeacherStudents';
-import TeacherAttendance from './pages/teacher/TeacherAttendance';
-import TeacherAssessments from './pages/teacher/TeacherAssessments';
-import TeacherExams from './pages/teacher/TeacherExams';
-import TeacherTimetable from './pages/teacher/TeacherTimetable';
-import StudentTimetable from './pages/student/StudentTimetable';
-
-import AccountantHome from './pages/accountant/AccountantHome';
-import AccountantCollect from './pages/accountant/AccountantCollect';
-import AccountantReceipts from './pages/accountant/AccountantReceipts';
-import AccountantDebtors from './pages/accountant/AccountantDebtors';
-
-import SuperAdminHome from './pages/superadmin/SuperAdminHome';
-import SuperAdminSchools from './pages/superadmin/SuperAdminSchools';
-import SuperAdminApplications from './pages/superadmin/SuperAdminApplications';
-import SuperAdminSupportReports from './pages/superadmin/SuperAdminSupportReports';
-import SuperAdminActivityLog from './pages/superadmin/SuperAdminActivityLog';
-
-import ProfilePage from './pages/shared/ProfilePage';
 import NotFound from './pages/NotFound';
+
+const Register = lazy(routeLoader('/register'));
+const ForgotPassword = lazy(routeLoader('/forgot-password'));
+const Apply = lazy(routeLoader('/apply'));
+const VerifyReceipt = lazy(routeLoader('/verify-receipt'));
+const SchoolOnboarding = lazy(routeLoader('/school-onboarding'));
+
+const StudentHome = lazy(routeLoader('/dashboard'));
+const StudentFees = lazy(routeLoader('/dashboard/fees'));
+const StudentResults = lazy(routeLoader('/dashboard/results'));
+const StudentAttendance = lazy(routeLoader('/dashboard/attendance'));
+const StudentTimetable = lazy(routeLoader('/dashboard/timetable'));
+const StudentAssessments = lazy(routeLoader('/dashboard/assessments'));
+const StudentAnnouncements = lazy(routeLoader('/dashboard/announcements'));
+const StudentProfile = lazy(routeLoader('/dashboard/profile'));
+
+const ParentHome = lazy(routeLoader('/parent'));
+const ParentWards = lazy(routeLoader('/parent/wards'));
+const ParentFees = lazy(routeLoader('/parent/fees'));
+const ParentAnnouncements = lazy(routeLoader('/parent/announcements'));
+const ParentProfile = lazy(routeLoader('/parent/profile'));
+
+const AdminHome = lazy(routeLoader('/admin'));
+const AdminStudents = lazy(routeLoader('/admin/students'));
+const AdminParents = lazy(routeLoader('/admin/parents'));
+const AdminClasses = lazy(routeLoader('/admin/classes'));
+const AdminSubjects = lazy(routeLoader('/admin/subjects'));
+const AdminTeachers = lazy(routeLoader('/admin/teachers'));
+const AdminAccountants = lazy(routeLoader('/admin/accountants'));
+const AdminPayslips = lazy(routeLoader('/admin/payslips'));
+const AdminAnnouncements = lazy(routeLoader('/admin/announcements'));
+const AdminAttendance = lazy(routeLoader('/admin/attendance'));
+const AdminTimetable = lazy(routeLoader('/admin/timetable'));
+const AdminExams = lazy(routeLoader('/admin/exams'));
+const AdminAssessments = lazy(routeLoader('/admin/assessments'));
+const AdminGrading = lazy(routeLoader('/admin/grading'));
+const AdminFees = lazy(routeLoader('/admin/fees'));
+const AdminTransport = lazy(routeLoader('/admin/transport'));
+const AdminIncomeExpenses = lazy(routeLoader('/admin/income-expenses'));
+const AdminActivityLog = lazy(routeLoader('/admin/activity-log'));
+const AdminSmsMonitor = lazy(routeLoader('/admin/sms-monitoring'));
+const AdminBackupRestore = lazy(routeLoader('/admin/backup'));
+const AdminSettings = lazy(routeLoader('/admin/settings'));
+
+const TeacherHome = lazy(routeLoader('/teacher'));
+const TeacherStudents = lazy(routeLoader('/teacher/students'));
+const TeacherAttendance = lazy(routeLoader('/teacher/attendance'));
+const TeacherTimetable = lazy(routeLoader('/teacher/timetable'));
+const TeacherExams = lazy(routeLoader('/teacher/exams'));
+const TeacherAssessments = lazy(routeLoader('/teacher/assessments'));
+
+const AccountantHome = lazy(routeLoader('/accountant'));
+const AccountantCollect = lazy(routeLoader('/accountant/collect'));
+const AccountantReceipts = lazy(routeLoader('/accountant/receipts'));
+const AccountantDebtors = lazy(routeLoader('/accountant/debtors'));
+
+const SuperAdminHome = lazy(routeLoader('/superadmin'));
+const SuperAdminSchools = lazy(routeLoader('/superadmin/schools'));
+const SuperAdminApplications = lazy(routeLoader('/superadmin/applications'));
+const SuperAdminSupportReports = lazy(routeLoader('/superadmin/support-reports'));
+const SuperAdminActivityLog = lazy(routeLoader('/superadmin/activity-log'));
+
+const ProfilePage = lazy(routeLoader('/admin/profile'));
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-[40vh] items-center justify-center">
+      <Spinner label="Loading page..." />
+    </div>
+  );
+}
 
 function HomeRedirect() {
   const { user, profile } = useAuth();
@@ -79,6 +90,7 @@ function HomeRedirect() {
 
 export default function App() {
   return (
+    <Suspense fallback={<RouteFallback />}>
     <Routes>
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Landing />} />
@@ -170,5 +182,6 @@ export default function App() {
       <Route path="/home" element={<HomeRedirect />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </Suspense>
   );
 }

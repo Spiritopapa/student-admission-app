@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { Logo } from '../components/Logo';
 import { roleBasePath } from '../lib/nav';
+import { prefetchRoute } from '../lib/routePrefetch';
 
 export function PublicLayout() {
   const { user, profile } = useAuth();
@@ -66,7 +67,7 @@ export function PublicLayout() {
                 <Link to="/login" className="btn-ghost">
                   Sign in
                 </Link>
-                <Link to="/apply" className="btn-primary">
+                <Link to="/apply" className="btn-primary" onMouseEnter={() => prefetchRoute('/apply')} onFocus={() => prefetchRoute('/apply')}>
                   Apply Now
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
@@ -107,7 +108,7 @@ export function PublicLayout() {
                   <Link to="/login" className="btn-secondary mt-2 w-full">
                     Sign in
                   </Link>
-                  <Link to="/apply" className="btn-primary mt-2 w-full">
+                  <Link to="/apply" className="btn-primary mt-2 w-full" onMouseEnter={() => prefetchRoute('/apply')} onFocus={() => prefetchRoute('/apply')}>
                     Apply Now
                   </Link>
                 </>
@@ -136,7 +137,7 @@ export function PublicLayout() {
                 <p className="text-sm font-bold text-slate-800">Platform</p>
                 <ul className="mt-3 space-y-2 text-sm text-slate-500">
                   <li>
-                    <Link to="/apply" className="hover:text-brand-600">
+                    <Link to="/apply" className="hover:text-brand-600" onMouseEnter={() => prefetchRoute('/apply')} onFocus={() => prefetchRoute('/apply')}>
                       Apply for Admission
                     </Link>
                   </li>
