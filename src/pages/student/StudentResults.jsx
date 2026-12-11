@@ -280,9 +280,9 @@ export default function StudentResults() {
         .map(
           (row) => `<tr>
             <td>${escapeHtml(row.subject)}</td>
-            <td class="right">${row.hasResult ? Number(row.class_score || 0).toFixed(1) : '-'}</td>
-            <td class="right">${row.hasResult ? Number(row.exam_score || 0).toFixed(1) : '-'}</td>
-            <td class="right"><b>${row.marks == null ? '-' : row.marks.toFixed(1)}</b></td>
+            <td class="right">${row.hasResult ? Number(row.class_score || 0).toFixed(0) : '-'}</td>
+            <td class="right">${row.hasResult ? Number(row.exam_score || 0).toFixed(0) : '-'}</td>
+            <td class="right"><b>${row.marks == null ? '-' : row.marks.toFixed(0)}</b></td>
             <td class="right">${row.rank ? ordinal(Number(row.rank)) : '-'}</td>
             <td class="right">${escapeHtml(row.grade.grade)}</td>
             <td>${escapeHtml(row.level.text)}</td>
@@ -306,7 +306,7 @@ export default function StudentResults() {
           <tbody>${rowsHtml}</tbody>
         </table>
         <h2>Summary</h2>
-        <p>Total Score: <b>${report.total.toFixed(1)}</b> · Average: <b>${report.average.toFixed(1)}%</b> · Grade: <b>${escapeHtml(report.averageGrade.grade)}</b> · Position: <b>${escapeHtml(report.position)}</b></p>
+        <p>Total Score: <b>${report.total.toFixed(0)}</b> · Average: <b>${report.average.toFixed(0)}%</b> · Grade: <b>${escapeHtml(report.averageGrade.grade)}</b> · Position: <b>${escapeHtml(report.position)}</b></p>
         ${report.gradingKey ? `<p><b>Grading Key:</b> ${escapeHtml(report.gradingKey)}</p>` : ''}
         ${att.total ? `<p>Attendance: ${att.present} present, ${att.absent} absent (${att.pct}%)</p>` : ''}
         <h2>Remarks</h2>
@@ -426,9 +426,9 @@ export default function StudentResults() {
                     {report.rows.map((row) => (
                       <tr key={row.id}>
                         <td className="py-2.5 pr-3 font-semibold text-slate-800">{row.subject}</td>
-                        <td className="py-2.5 pr-3 text-slate-600">{row.hasResult ? Number(row.class_score || 0).toFixed(1) : '-'}</td>
-                        <td className="py-2.5 pr-3 text-slate-600">{row.hasResult ? Number(row.exam_score || 0).toFixed(1) : '-'}</td>
-                        <td className="py-2.5 pr-3 font-bold text-slate-800">{row.marks == null ? '-' : row.marks.toFixed(1)}</td>
+                        <td className="py-2.5 pr-3 text-slate-600">{row.hasResult ? Number(row.class_score || 0).toFixed(0) : '-'}</td>
+                        <td className="py-2.5 pr-3 text-slate-600">{row.hasResult ? Number(row.exam_score || 0).toFixed(0) : '-'}</td>
+                        <td className="py-2.5 pr-3 font-bold text-slate-800">{row.marks == null ? '-' : row.marks.toFixed(0)}</td>
                         <td className="py-2.5 pr-3 text-slate-600">{row.rank ? ordinal(Number(row.rank)) : '-'}</td>
                         <td className="py-2.5 pr-3">
                           <span className={`badge ${GRADE_CLASSES[row.grade.cls] || 'bg-slate-100 text-slate-600 ring-1 ring-slate-200'}`}>
@@ -445,11 +445,11 @@ export default function StudentResults() {
               <div className="grid gap-4 px-6 py-5 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl bg-brand-50 p-4 text-center">
                   <p className="text-xs font-semibold uppercase tracking-wide text-brand-600">Total Score</p>
-                  <p className="mt-1 text-lg font-extrabold text-brand-800">{report.total.toFixed(1)}</p>
+                  <p className="mt-1 text-lg font-extrabold text-brand-800">{report.total.toFixed(0)}</p>
                 </div>
                 <div className="rounded-xl bg-teal-50 p-4 text-center">
                   <p className="text-xs font-semibold uppercase tracking-wide text-teal-600">Average</p>
-                  <p className="mt-1 text-lg font-extrabold text-teal-800">{report.average.toFixed(1)}%</p>
+                  <p className="mt-1 text-lg font-extrabold text-teal-800">{report.average.toFixed(0)}%</p>
                 </div>
                 <div className="rounded-xl bg-accent-500/10 p-4 text-center">
                   <p className="text-xs font-semibold uppercase tracking-wide text-accent-600">Grade</p>

@@ -233,7 +233,9 @@ useEffect(() => {
     }
     const cls = classScore.value;
     const esi = examScoreInput.value;
-    const total = cls !== null || esi !== null ? Math.min((cls || 0) + (esi || 0) / 2, 100) : null;
+    const total = cls !== null || esi !== null
+      ? Math.round(Math.min((cls || 0) + (esi || 0) / 2, 100))
+      : null;
     const perf = total != null ? gradeForScale(selectedScale?.rows || [], total, selectedSubject) : null;
     return { cls, esi, total, perf, invalid: false };
   };
@@ -290,7 +292,7 @@ useEffect(() => {
           subject: saveSnapshot.subject,
           class_score: t.cls,
           exam_score_input: t.esi,
-          exam_score: t.esi !== null ? t.esi / 2 : null,
+          exam_score: t.esi !== null ? Math.round(t.esi / 2) : null,
           marks_obtained: t.total,
           grade: t.perf?.grade || null,
           school_id: saveSnapshot.teacher.school_id,
@@ -418,9 +420,9 @@ useEffect(() => {
         return `<tr>
           <td>${esc(r.student.student_id)}</td>
           <td>${esc(buildStudentName(r.student.first_name, r.student.middle_name, r.student.last_name))}</td>
-          <td class="right">${t.cls != null ? t.cls.toFixed(2) : '&mdash;'}</td>
-          <td class="right">${t.esi != null ? t.esi.toFixed(2) : '&mdash;'}</td>
-          <td class="right">${t.total != null ? t.total.toFixed(2) : '&mdash;'}</td>
+          <td class="right">${t.cls != null ? t.cls.toFixed(0) : '&mdash;'}</td>
+          <td class="right">${t.esi != null ? t.esi.toFixed(0) : '&mdash;'}</td>
+          <td class="right">${t.total != null ? t.total.toFixed(0) : '&mdash;'}</td>
           <td>${esc(t.perf?.grade || '—')}</td>
         </tr>`;
       })
@@ -553,7 +555,7 @@ return (
                       </div>
                       <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm">
                         <span className="text-slate-500">Total</span>
-                        <span className="font-semibold text-slate-700">{t.total != null ? t.total.toFixed(1) : '—'}</span>
+                        <span className="font-semibold text-slate-700">{t.total != null ? t.total.toFixed(0) : '—'}</span>
                       </div>
                     </section>
                   );
@@ -587,7 +589,7 @@ return (
                           <ScoreInput value={r.examScoreInput} onChange={(v) => setRow(i, 'examScoreInput', v)} max="100" invalid={t.invalid} />
                         </td>
                         <td className="px-3 py-2 text-right font-semibold text-slate-700">
-                          {t.total != null ? t.total.toFixed(1) : '—'}
+                          {t.total != null ? t.total.toFixed(0) : '—'}
                         </td>
                         <td className="px-3 py-2">
                           {t.total != null ? <Badge tone={gradeTone(t.perf?.cls)}>{t.perf?.grade || '—'}</Badge> : <span className="text-slate-300">—</span>}
@@ -613,7 +615,7 @@ function ScoreInput({ value, onChange, max, invalid = false, className = '' }) {
       type="number"
       min="0"
       max={max}
-      step="0.01"
+      step="1"
       value={value}
       onChange={(e) => onChange(e.target.value)}
       aria-invalid={invalid || undefined}

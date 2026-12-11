@@ -252,9 +252,9 @@ function renderReportCardHTML({
       const perf = marks == null ? { text: '-' } : getPerformanceLevel(marks, g);
       return `<tr>
         <td>${esc(sub)}</td>
-        <td class="num">${r ? classScore.toFixed(1) : '-'}</td>
-        <td class="num">${r ? examScore.toFixed(1) : '-'}</td>
-        <td class="num tot">${marks != null ? marks.toFixed(1) : '-'}</td>
+        <td class="num">${r ? classScore.toFixed(0) : '-'}</td>
+        <td class="num">${r ? examScore.toFixed(0) : '-'}</td>
+        <td class="num tot">${marks != null ? marks.toFixed(0) : '-'}</td>
         <td class="num">${pos ? ordinal(pos) : '-'}</td>
         <td class="num rc-grade">${esc(g.grade)}</td>
         <td class="rc-perf">${esc(perf.text)}</td>
@@ -311,8 +311,8 @@ ${reportHeaderHtml(
     <tbody>${rowsHtml}</tbody>
   </table>
   <div class="rc-summary">
-    <div><span>Total Score</span><b>${total.toFixed(1)}</b></div>
-    <div><span>Average</span><b>${average.toFixed(1)}%</b></div>
+    <div><span>Total Score</span><b>${total.toFixed(0)}</b></div>
+    <div><span>Average</span><b>${average.toFixed(0)}%</b></div>
     ${displayOptions.overallGrade ? `<div><span>Overall Grade</span><b>${esc(avgGrade.grade)}</b></div>` : ''}
     ${displayOptions.position ? `<div><span>Position</span><b>${esc(positionDisplay)}</b></div>` : ''}
   </div>
@@ -622,9 +622,9 @@ const key = (gradingScale) => (gradingScale || [])
         .map(
           (r) => `<tr>
             <td>${esc(r.sub)}</td>
-            <td class="num">${r.cls.toFixed(1)}</td>
-            <td class="num">${r.exm.toFixed(1)}</td>
-            <td class="num tot">${r.marks.toFixed(1)}</td>
+            <td class="num">${r.cls.toFixed(0)}</td>
+            <td class="num">${r.exm.toFixed(0)}</td>
+            <td class="num tot">${r.marks.toFixed(0)}</td>
             <td class="num rc-grade">${esc(r.grade)}</td>
             <td>${esc(r.perf)}</td>
           </tr>`
@@ -641,7 +641,7 @@ const key = (gradingScale) => (gradingScale || [])
           <tbody>${rows}</tbody>
         </table>
         <div class="rc-summary">
-          <div><span>Average</span><b>${rec.avg.toFixed(1)}%</b></div>
+          <div><span>Average</span><b>${rec.avg.toFixed(0)}%</b></div>
           <div><span>Grade</span><b>${rec.grade}</b></div>
           <div><span>Position</span><b>${rec.position ? ordinal(rec.position) : '-'}</b></div>
           <div><span>Subjects</span><b>${rec.rows.length}</b></div>
@@ -684,7 +684,7 @@ const key = (gradingScale) => (gradingScale || [])
       <table>
         <tr><td class="lbl">Date of Birth</td><td>${esc(formatDate(app.date_of_birth))}</td></tr>
         <tr><td class="lbl">Exam Sessions</td><td>${termRecords.length}</td></tr>
-        <tr><td class="lbl">Cumulative Average</td><td><b>${overallAvg.toFixed(1)}%</b></td></tr>
+        <tr><td class="lbl">Cumulative Average</td><td><b>${overallAvg.toFixed(0)}%</b></td></tr>
         <tr><td class="lbl">Overall Grade</td><td><b>${esc(overallGrade.grade)}</b></td></tr>
       </table>
     </div>
@@ -693,7 +693,7 @@ const key = (gradingScale) => (gradingScale || [])
   ${termHtml}
 
   <div class="tr-verdict">
-    <div class="verdict">${esc(verdict)} (${overallAvg.toFixed(1)}%)</div>
+    <div class="verdict">${esc(verdict)} (${overallAvg.toFixed(0)}%)</div>
     <div class="decision">Recommendation: ${esc(promotion.decision)}</div>
     <div class="note">${esc(promotion.note)}</div>
   </div>
@@ -761,7 +761,7 @@ export async function computeExamRankings({ examId, schoolId, classVal = '' }) {
           position: idx + 1,
           student_id: item.student_id,
           name: item.name,
-          avg: item.count ? +((item.total / item.count) * 10).toFixed(1) / 10 : 0,
+          avg: item.count ? Math.round(item.total / item.count) : 0,
           grade: getSubjectGrade(item.total / (item.count || 1)).grade,
         })),
       };

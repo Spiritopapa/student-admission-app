@@ -719,7 +719,9 @@ export default function AdminExams() {
     }
     const cls = classScore.value;
     const esi = examScoreInput.value;
-    const tot = cls !== null || esi !== null ? Math.min((cls || 0) + (esi || 0) / 2, 100) : null;
+    const tot = cls !== null || esi !== null
+      ? Math.round(Math.min((cls || 0) + (esi || 0) / 2, 100))
+      : null;
     return { cls, esi, tot, perf: tot != null ? gradeForScale(scale, tot, forSubject) : null, invalid: false };
   };
 
@@ -857,8 +859,8 @@ export default function AdminExams() {
         }
         const cls = classScore.value;
         const esi = examScoreInput.value;
-        const es = esi !== null ? esi / 2 : null;
-        const total = Math.min((cls || 0) + (es || 0), 100);
+        const es = esi !== null ? Math.round(esi / 2) : null;
+        const total = Math.round(Math.min((cls || 0) + (es || 0), 100));
         upserts.push({
           exam_id: exam.id,
           student_id: change.studentId,
@@ -1035,7 +1037,7 @@ export default function AdminExams() {
         const sc = row.scores[s.subject] || {};
         const cls = sc.classScore !== '' ? String(sc.classScore) : '';
         const esi = sc.examScoreInput !== '' ? String(sc.examScoreInput) : '';
-        const tot = cls !== '' || esi !== '' ? Math.min((parseFloat(cls) || 0) + (parseFloat(esi) || 0) / 2, 100).toFixed(2) : '';
+        const tot = cls !== '' || esi !== '' ? Math.round(Math.min((parseFloat(cls) || 0) + (parseFloat(esi) || 0) / 2, 100)).toString() : '';
         cells.push(cls, esi, tot);
       });
       rows.push(cells);
@@ -1220,9 +1222,9 @@ export default function AdminExams() {
         const scores = entry.subjectScores
           .map(
             (score) =>
-              `<td>${score.cls == null ? '' : score.cls.toFixed(1)}</td>` +
-              `<td>${score.esi == null ? '' : score.esi.toFixed(1)}</td>` +
-              `<td>${score.tot == null ? '' : score.tot.toFixed(1)}</td>`
+              `<td>${score.cls == null ? '' : score.cls.toFixed(0)}</td>` +
+              `<td>${score.esi == null ? '' : score.esi.toFixed(0)}</td>` +
+              `<td>${score.tot == null ? '' : score.tot.toFixed(0)}</td>`
           )
           .join('');
         const average = entry.average;
@@ -1234,7 +1236,7 @@ export default function AdminExams() {
           <td class="left">${esc(student.student_id)}</td>
           <td class="left">${esc(name)}</td>
           ${scores}
-          <td>${average == null ? '-' : `${average.toFixed(1)}%`}</td>
+          <td>${average == null ? '-' : `${average.toFixed(0)}%`}</td>
           <td>${esc(grade)}</td>
           <td>${rank ? ordinal(rank) : '-'}</td>
         </tr>`;
@@ -1804,7 +1806,7 @@ export default function AdminExams() {
                             <Fragment key={sbj.subject}>
                               <div className="flex h-11 min-h-11 max-h-11 items-center overflow-hidden border-b border-l border-slate-100 px-1">
                                 <input
-                                  type="number" min="0" max="50" step="0.01" data-score="1"
+                                  type="number" min="0" max="50" step="1" data-score="1"
                                   value={sc.classScore}
                                   onChange={(e) => setScore(rowIndex, sbj.subject, 'classScore', e.target.value)}
                                   aria-invalid={t.invalid || undefined}
@@ -1814,7 +1816,7 @@ export default function AdminExams() {
                               </div>
                               <div className="flex h-11 min-h-11 max-h-11 items-center overflow-hidden border-b border-slate-100 px-1">
                                 <input
-                                  type="number" min="0" max="100" step="0.01" data-score="1"
+                                  type="number" min="0" max="100" step="1" data-score="1"
                                   value={sc.examScoreInput}
                                   onChange={(e) => setScore(rowIndex, sbj.subject, 'examScoreInput', e.target.value)}
                                   aria-invalid={t.invalid || undefined}
@@ -1838,7 +1840,7 @@ export default function AdminExams() {
                           <div className="flex h-11 min-h-11 max-h-11 items-center justify-center overflow-hidden border-b border-l border-slate-100 px-2">
                             {avg != null ? (
                               <div className="flex flex-col items-center gap-1 leading-none">
-                                <span className="text-sm font-bold text-slate-700">{avg.toFixed(1)}%</span>
+                                <span className="text-sm font-bold text-slate-700">{avg.toFixed(0)}%</span>
                                 <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-100">
                                   <div
                                     className={`h-1.5 rounded-full ${avg >= 50 ? 'bg-teal-500' : 'bg-rose-400'}`}
@@ -2143,7 +2145,7 @@ export default function AdminExams() {
                             <p className="text-center text-2xl" aria-hidden="true">{medals[i]}</p>
                             <p className="mt-1 truncate text-center text-sm font-bold text-slate-800" title={r.name}>{r.name}</p>
                             <p className="mt-1 flex items-center justify-center gap-1.5 text-xs">
-                              <span className="font-mono font-semibold text-slate-600">{r.avg.toFixed(1)}%</span>
+                              <span className="font-mono font-semibold text-slate-600">{r.avg.toFixed(0)}%</span>
                               <span className={`badge ${GRADE_CLASSES[gradeForScale(groupScale, r.avg, '').cls]}`}>{gradeForScale(groupScale, r.avg, '').grade}</span>
                             </p>
                           </div>
@@ -2166,7 +2168,7 @@ export default function AdminExams() {
                               {r.position === 1 ? '🥇' : r.position === 2 ? '🥈' : r.position === 3 ? '🥉' : `${r.position}th`}
                             </td>
                             <td className="py-1.5 pr-2 font-semibold text-slate-700">{r.name}</td>
-                            <td className="py-1.5 pr-2 text-right font-bold text-slate-700">{r.avg.toFixed(1)}%</td>
+                            <td className="py-1.5 pr-2 text-right font-bold text-slate-700">{r.avg.toFixed(0)}%</td>
                             <td className="py-1.5 text-center">
                               <span className={`badge ${GRADE_CLASSES[gradeForScale(groupScale, r.avg, '').cls]}`}>{gradeForScale(groupScale, r.avg, '').grade}</span>
                             </td>
@@ -2199,7 +2201,7 @@ export default function AdminExams() {
                                 {r.position === 1 ? '🥇' : r.position === 2 ? '🥈' : r.position === 3 ? '🥉' : `${r.position}th`}
                               </td>
                               <td className="truncate py-1 pr-2 font-medium text-slate-700" title={r.name}>{r.name}</td>
-                              <td className="py-1 text-right font-bold text-slate-700">{r.marks.toFixed(1)}</td>
+                              <td className="py-1 text-right font-bold text-slate-700">{r.marks.toFixed(0)}</td>
                             </tr>
                           ))}
                         </tbody>

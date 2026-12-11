@@ -439,10 +439,10 @@ export async function loadScoreSheet() {
           <span class="score-subject-label" style="font-weight:600;font-size:0.85rem;min-width:100px;color:var(--text);">${sub}</span>
           <div class="score-input-group" style="display:flex;flex-wrap:wrap;align-items:center;gap:0.4rem;flex:1;">
             <label style="font-size:0.75rem;color:var(--text-muted);display:flex;align-items:center;gap:0.25rem;">CS(50)
-              <input type="number" min="0" max="50" step="0.01" class="class-score" data-student="${app.student_id}" data-subject="${sub}" value="${sc.classScore}" placeholder="0-50" style="width:60px;padding:0.3rem 0.4rem;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.85rem;text-align:center;" />
+              <input type="number" min="0" max="50" step="1" class="class-score" data-student="${app.student_id}" data-subject="${sub}" value="${sc.classScore}" placeholder="0-50" style="width:60px;padding:0.3rem 0.4rem;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.85rem;text-align:center;" />
             </label>
             <label style="font-size:0.75rem;color:var(--text-muted);display:flex;align-items:center;gap:0.25rem;">ES(100)
-              <input type="number" min="0" max="100" step="0.01" class="exam-score-input" data-student="${app.student_id}" data-subject="${sub}" value="${sc.examScoreInput}" placeholder="0-100" style="width:65px;padding:0.3rem 0.4rem;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.85rem;text-align:center;" />
+              <input type="number" min="0" max="100" step="1" class="exam-score-input" data-student="${app.student_id}" data-subject="${sub}" value="${sc.examScoreInput}" placeholder="0-100" style="width:65px;padding:0.3rem 0.4rem;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:0.85rem;text-align:center;" />
             </label>
             <span class="exam-score-calc score-badge-calc" style="font-size:0.75rem;background:#f0fdf4;color:#166534;padding:0.2rem 0.5rem;border-radius:6px;font-weight:600;">ES: ${sc.examScore || '0'}</span>
             <span class="total-calc score-badge-calc" style="font-size:0.75rem;background:#eff6ff;color:#1e40af;padding:0.2rem 0.5rem;border-radius:6px;font-weight:600;">T: ${sc.total || '0'}</span>
@@ -542,32 +542,32 @@ export async function loadScoreSheet() {
         if (!row) return;
 
         if (inp.classList.contains('class-score')) {
-          const val = parseFloat(inp.value) || 0;
+          const val = Math.round(parseFloat(inp.value) || 0);
           const clamped = Math.min(val, 50);
           inp.value = clamped > 0 ? clamped : '';
           row.scores[subject].classScore = clamped > 0 ? clamped : '';
         } else if (inp.classList.contains('exam-score-input')) {
-          const val = parseFloat(inp.value) || 0;
+          const val = Math.round(parseFloat(inp.value) || 0);
           const clamped = Math.min(val, 100);
           inp.value = clamped > 0 ? clamped : '';
           row.scores[subject].examScoreInput = clamped > 0 ? clamped : '';
-          const examScoreCalc = clamped / 2;
+          const examScoreCalc = Math.round(clamped / 2);
           row.scores[subject].examScore = clamped > 0 ? examScoreCalc : '';
           const parentRow = inp.closest('.score-subject-row');
           if (parentRow) {
             const esSpan = parentRow.querySelector('.exam-score-calc');
-            if (esSpan) esSpan.textContent = `ES: ${examScoreCalc.toFixed(2)}`;
+            if (esSpan)             esSpan.textContent = `ES: ${examScoreCalc.toFixed(0)}`;
           }
         }
 
         const cls = parseFloat(row.scores[subject].classScore) || 0;
         const esi = parseFloat(row.scores[subject].examScoreInput) || 0;
-        const total = cls + (esi / 2);
+        const total = Math.round(cls + (esi / 2));
         row.scores[subject].total = total > 0 ? Math.min(total, 100) : '';
         const parentRow = inp.closest('.score-subject-row');
         if (parentRow) {
           const totalSpan = parentRow.querySelector('.total-calc');
-          if (totalSpan) totalSpan.textContent = `T: ${total.toFixed(2)}`;
+          if (totalSpan)           totalSpan.textContent = `T: ${total.toFixed(0)}`;
         }
       });
     });
@@ -609,10 +609,10 @@ async function saveStudentScores(studentId, btn) {
     const upserts = [];
     Object.entries(row.scores).forEach(([sub, sc]) => {
       if (sc.classScore !== '' || sc.examScoreInput !== '') {
-        const cls = sc.classScore === '' ? null : Math.min(parseFloat(sc.classScore), 50);
-        const esi = sc.examScoreInput === '' ? null : Math.min(parseFloat(sc.examScoreInput), 100);
-        const es = esi !== null ? esi / 2 : null;
-        const total = (cls || 0) + (es || 0);
+        const cls = sc.classScore === '' ? null : Math.round(Math.min(parseFloat(sc.classScore), 50));
+        const esi = sc.examScoreInput === '' ? null : Math.round(Math.min(parseFloat(sc.examScoreInput), 100));
+        const es = esi !== null ? Math.round(esi / 2) : null;
+        const total = Math.round((cls || 0) + (es || 0));
         upserts.push({
           exam_id: examId, student_id: row.student_id, subject: sub,
           class_score: cls, exam_score_input: esi, exam_score: es,
@@ -664,10 +664,10 @@ async function saveAllResults() {
     examSheetCache.forEach(row => {
       Object.entries(row.scores).forEach(([sub, sc]) => {
         if (sc.classScore !== '' || sc.examScoreInput !== '') {
-          const cls = sc.classScore === '' ? null : Math.min(parseFloat(sc.classScore), 50);
-          const esi = sc.examScoreInput === '' ? null : Math.min(parseFloat(sc.examScoreInput), 100);
-          const es = esi !== null ? esi / 2 : null;
-          const total = (cls || 0) + (es || 0);
+          const cls = sc.classScore === '' ? null : Math.round(Math.min(parseFloat(sc.classScore), 50));
+          const esi = sc.examScoreInput === '' ? null : Math.round(Math.min(parseFloat(sc.examScoreInput), 100));
+          const es = esi !== null ? Math.round(esi / 2) : null;
+          const total = Math.round((cls || 0) + (es || 0));
           upserts.push({
             exam_id: examId, student_id: row.student_id, subject: sub,
             class_score: cls, exam_score_input: esi, exam_score: es,
@@ -772,7 +772,7 @@ export async function generateRankings() {
         else if (idx === 1) badge = '<span class="rank-badge rank-2">2nd</span>';
         else if (idx === 2) badge = '<span class="rank-badge rank-3">3rd</span>';
         else badge = `<span class="rank-badge rank-other">${idx+1}th</span>`;
-        overallHtml += `<tr><td style="border:1px solid #ccc;padding:0.4rem;">${badge}</td><td style="border:1px solid #ccc;padding:0.4rem;">${item.name}</td><td style="border:1px solid #ccc;padding:0.4rem;text-align:right;">${avg.toFixed(1)}%</td><td style="border:1px solid #ccc;padding:0.4rem;text-align:center;font-weight:bold;">${gradeInfo.grade}</td></tr>`;
+        overallHtml += `<tr><td style="border:1px solid #ccc;padding:0.4rem;">${badge}</td><td style="border:1px solid #ccc;padding:0.4rem;">${item.name}</td><td style="border:1px solid #ccc;padding:0.4rem;text-align:right;">${avg.toFixed(0)}%</td><td style="border:1px solid #ccc;padding:0.4rem;text-align:center;font-weight:bold;">${gradeInfo.grade}</td></tr>`;
       });
       overallHtml += '</tbody></table>';
     });
@@ -800,7 +800,7 @@ export async function generateRankings() {
           else if (rank === 2) badge = '<span class="rank-badge rank-2">2nd</span>';
           else if (rank === 3) badge = '<span class="rank-badge rank-3">3rd</span>';
           else badge = `<span class="rank-badge rank-other">${rank}th</span>`;
-          html += `<tr><td style="border:1px solid #ccc;padding:0.4rem;">${badge}</td><td style="border:1px solid #ccc;padding:0.4rem;">${item.name}</td><td style="border:1px solid #ccc;padding:0.4rem;text-align:right;">${(item.marks_obtained || 0).toFixed(2)}</td></tr>`;
+          html += `<tr><td style="border:1px solid #ccc;padding:0.4rem;">${badge}</td><td style="border:1px solid #ccc;padding:0.4rem;">${item.name}</td><td style="border:1px solid #ccc;padding:0.4rem;text-align:right;">${Math.round(item.marks_obtained || 0)}</td></tr>`;
         });
         html += '</tbody></table>';
       });
@@ -1105,9 +1105,9 @@ async function buildReportCardHTML(examId, studentId) {
       : '<span class="rank-badge rank-other">-</span>';
     return `<tr>
       <td class="rc-subject-name">${sub}</td>
-      <td class="rc-score">${classScore.toFixed(1)}</td>
-      <td class="rc-score">${examScore.toFixed(1)}</td>
-      <td class="rc-total">${marks.toFixed(1)}</td>
+      <td class="rc-score">${Math.round(classScore)}</td>
+      <td class="rc-score">${Math.round(examScore)}</td>
+      <td class="rc-total">${Math.round(marks)}</td>
       <td class="rc-rank">${posBadge}</td>
       <td class="rc-grade-cell"><span class="rc-grade-badge ${gradeInfo.cls}">${gradeInfo.grade}</span></td>
       <td class="rc-remark"><span class="rc-perf-text ${perf.cls}">${perf.text}</span></td>
@@ -1291,12 +1291,12 @@ async function buildReportCardHTML(examId, studentId) {
   <div class="rc-summary">
     <div class="rc-summary-item rc-summary-total">
       <span class="rc-summary-label">Total Score</span>
-      <span class="rc-summary-value">${total.toFixed(1)}</span>
+      <span class="rc-summary-value">${Math.round(total)}</span>
       <span class="rc-summary-sub">out of ${maxTotal}</span>
     </div>
     <div class="rc-summary-item rc-summary-average">
       <span class="rc-summary-label">Average</span>
-      <span class="rc-summary-value">${average.toFixed(1)}%</span>
+      <span class="rc-summary-value">${Math.round(average)}%</span>
       <span class="rc-summary-sub">${gradeInfo.desc}</span>
     </div>
     <div class="rc-summary-item rc-summary-grade">
@@ -1634,9 +1634,9 @@ export async function loadOverallScores() {
             const es = r.exam_score || 0;
             const t = r.marks_obtained || 0;
             return `<td style="text-align:center;font-size:0.8rem;">
-              <span style="color:var(--text-muted);">${cs.toFixed(1)}</span> /
-              <span style="color:var(--text-muted);">${es.toFixed(1)}</span> /
-              <strong>${t.toFixed(1)}</strong>
+              <span style="color:var(--text-muted);">${Math.round(cs)}</span> /
+              <span style="color:var(--text-muted);">${Math.round(es)}</span> /
+              <strong>${Math.round(t)}</strong>
             </td>`;
           }
           return '<td style="text-align:center;color:var(--text-muted);font-size:0.8rem;">- / - / -</td>';
@@ -1654,8 +1654,8 @@ export async function loadOverallScores() {
           <td><strong>${name}</strong></td>
           <td>${s.class_applying}</td>
           ${cells.join('')}
-          <td style="text-align:center;font-weight:600;">${s.studentTotal.toFixed(1)}</td>
-          <td style="text-align:center;font-weight:600;">${s.avg.toFixed(1)}%</td>
+          <td style="text-align:center;font-weight:600;">${Math.round(s.studentTotal)}</td>
+          <td style="text-align:center;font-weight:600;">${Math.round(s.avg)}%</td>
           <td style="text-align:center;"><span class="rc-grade-badge ${gradeInfo.cls}">${gradeInfo.grade}</span></td>
           <td style="text-align:center;">${badge}</td>
         </tr>`;

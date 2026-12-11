@@ -6,5 +6,5 @@ export function parseExamScore(value, maximum) {
   if (!Number.isFinite(score) || score < 0 || score > maximum) {
     return { valid: false, value: null };
   }
-  return { valid: true, value: score };
+  return { valid: true, value: Math.round(score) };
 }
