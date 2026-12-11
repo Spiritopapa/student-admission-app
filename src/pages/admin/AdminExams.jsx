@@ -1293,13 +1293,16 @@ export default function AdminExams() {
         const grade = average == null
           ? '-'
           : gradeForScale(scale, average, isSingleSubjectSheet ? selectedSubject : '').grade;
+        const overallMarks = average == null
+          ? '-'
+          : entry.subjectScores.reduce((total, score) => total + (score.tot ?? 0), 0).toFixed(0);
         const rank = rankByStudentId.get(student.student_id);
         return `<tr>
           <td class="left">${esc(student.student_id)}</td>
           <td class="left">${esc(name)}</td>
           ${scores}
           <td>${average == null ? '-' : `${average.toFixed(0)}%`}</td>
-          <td>${esc(grade)}</td>
+          <td>${isSingleSubjectSheet ? esc(grade) : overallMarks}</td>
           <td>${rank ? ordinal(rank) : '-'}</td>
         </tr>`;
       })
@@ -1326,7 +1329,7 @@ export default function AdminExams() {
       <table><thead>
         <tr><th rowspan="2">Student ID</th><th rowspan="2">Student Name</th>
           ${subjectHeaders}
-          <th rowspan="2">${isSingleSubjectSheet ? 'Total' : 'Average'}</th><th rowspan="2">Grade</th><th rowspan="2">Rank</th>
+          <th rowspan="2">${isSingleSubjectSheet ? 'Total' : 'Average'}</th><th rowspan="2">${isSingleSubjectSheet ? 'Grade' : 'Overall Marks'}</th><th rowspan="2">Rank</th>
         </tr>
         <tr>${scoreHeaders}</tr>
       </thead><tbody>${bodyRows}</tbody></table>
