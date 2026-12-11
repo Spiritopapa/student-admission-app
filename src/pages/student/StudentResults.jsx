@@ -258,13 +258,24 @@ export default function StudentResults() {
 
   const exam = exams.find((e) => e.id === selected);
   const att = useMemo(() => {
+    if (details?.attendance_days_present != null) {
+      const present = Number(details.attendance_days_present);
+      const total = Number(exam?.total_attendance_days) || 0;
+      return {
+        present,
+        absent: total ? Math.max(total - present, 0) : 0,
+        total,
+        pct: total ? Math.round((present / total) * 100) : 0,
+        manual: true,
+      };
+    }
     const yearForAtt = settings?.academic_year || exam?.academic_year;
     const termForAtt = settings?.current_term || exam?.term;
     const filtered = attendance.filter((r) => r.academic_year === yearForAtt && r.term === termForAtt);
     const present = filtered.filter((r) => r.status === 'present').length;
     const absent = filtered.filter((r) => r.status === 'absent').length;
-    return { present, absent, total: filtered.length, pct: filtered.length ? Math.round((present / filtered.length) * 100) : 0 };
-  }, [attendance, settings, exam]);
+    return { present, absent, total: filtered.length, pct: filtered.length ? Math.round((present / filtered.length) * 100) : 0, manual: false };
+  }, [attendance, settings, exam, details]);
 
   if (loading) return <Spinner label="Loading report cards..." />;
   if (!application) return <EmptyState title="No student record" />;
@@ -308,7 +319,9 @@ export default function StudentResults() {
         <h2>Summary</h2>
         <p>Total Score: <b>${report.total.toFixed(0)}</b> · Average: <b>${report.average.toFixed(0)}%</b> · Grade: <b>${escapeHtml(report.averageGrade.grade)}</b> · Position: <b>${escapeHtml(report.position)}</b></p>
         ${report.gradingKey ? `<p><b>Grading Key:</b> ${escapeHtml(report.gradingKey)}</p>` : ''}
-        ${att.total ? `<p>Attendance: ${att.present} present, ${att.absent} absent (${att.pct}%)</p>` : ''}
+        ${att.manual
+          ? `<p>Attendance: ${att.present} present${att.total ? ` out of ${att.total} days (${att.pct}%)` : ''}</p>`
+          : att.total ? `<p>Attendance: ${att.present} present, ${att.absent} absent (${att.pct}%)</p>` : ''}
         <h2>Remarks</h2>
         <p><b>Class Teacher:</b> ${escapeHtml(report.teacherRemarks)}</p>
         <p><b>Head Teacher:</b> ${escapeHtml(report.headRemarks)}</p>
@@ -465,12 +478,21 @@ export default function StudentResults() {
                 <p className="px-6 pb-3 text-xs text-slate-500"><strong>Grading Key:</strong> {report.gradingKey}</p>
               ) : null}
 
-              {att.total ? (
+              {att.manual || att.total ? (
                 <div className="flex flex-wrap items-center gap-3 px-6 pb-2">
                   <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">Attendance</span>
-                  <Badge tone="green">{att.present} present</Badge>
-                  <Badge tone="red">{att.absent} absent</Badge>
-                  <Badge tone="blue">{att.pct}%</Badge>
+                  {att.manual ? (
+                    <>
+                      <Badge tone="green">{att.present} present</Badge>
+                      {att.total ? <Badge tone="blue">out of {att.total} days · {att.pct}%</Badge> : null}
+                    </>
+                  ) : (
+                    <>
+                      <Badge tone="green">{att.present} present</Badge>
+                      <Badge tone="red">{att.absent} absent</Badge>
+                      <Badge tone="blue">{att.pct}%</Badge>
+                    </>
+                  )}
                 </div>
               ) : null}
 

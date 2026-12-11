@@ -223,6 +223,8 @@ function renderReportCardHTML({
     else if (r.status === 'absent') absent += 1;
   });
   const attTotal = present + absent;
+  const manualPresent = details?.attendance_days_present;
+  const manualTotal = exam.total_attendance_days;
   // Subject marks map for per-subject rank positions.
   const subjectStats = {};
   (allResults || []).forEach((r) => {
@@ -288,6 +290,9 @@ function renderReportCardHTML({
     ? `<img class="rc-photo" src="${esc(studentPhotoSrc)}" alt="student" />`
     : '<div class="rc-photo-ph"></div>';
   const attPct = attTotal ? Math.round((present / attTotal) * 100) : 0;
+  const manualAttPct = manualTotal > 0 && manualPresent != null
+    ? Math.round((Number(manualPresent) / manualTotal) * 100)
+    : null;
 return `<!DOCTYPE html><html><head><meta charset="utf-8" /><title>${esc(name)} - Report Card</title><style>${REPORT_CSS}</style></head><body>
 ${reportHeaderHtml(
     school,
@@ -303,7 +308,9 @@ ${reportHeaderHtml(
     displayOptions
   )}
   <div class="rc-student">${photoHtml}</div>
-  ${attTotal > 0 ? `<div class="rc-att">Attendance: <b>${present} present</b> / ${absent} absent (${attPct}%)</div>` : ''}
+  ${manualPresent != null
+    ? `<div class="rc-att">Attendance: <b>${Number(manualPresent)} present</b>${manualTotal != null ? ` / ${manualTotal} days${manualAttPct == null ? '' : ` (${manualAttPct}%)`}` : ''}</div>`
+    : attTotal > 0 ? `<div class="rc-att">Attendance: <b>${present} present</b> / ${absent} absent (${attPct}%)</div>` : ''}
   <table class="rc-scores">
     <thead><tr>
       <th>Subject</th><th class="num">Class (50)</th><th class="num">Exam (50)</th><th class="num">Total (100)</th><th class="num">Rank</th><th class="num">Grade</th><th>Remark</th>
@@ -414,7 +421,7 @@ export async function buildReportCardsHTML({ exam, schoolId, students, className
     supabase.from('exam_results').select('student_id, subject, marks_obtained, class_score, exam_score').eq('exam_id', exam.id),
     supabase
       .from('exam_student_details')
-      .select('student_id, overall_position, class_teacher_remarks, head_teacher_remarks, conduct, interest, attitude')
+      .select('student_id, overall_position, class_teacher_remarks, head_teacher_remarks, conduct, interest, attitude, attendance_days_present')
       .eq('exam_id', exam.id),
     supabase
       .from('applications')

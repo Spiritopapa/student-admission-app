@@ -704,6 +704,8 @@
 -- by RLS). Required on fresh deployments too.
 -- ============================================================
 \i 096-fix-login-grants-and-self-claim-rls.sql
+-- Manual exam attendance: per-student days present and shared total days.
+\i 103-exam-manual-attendance.sql
 -- ============================================================
 -- ============================================================
 --  SCHEMA DEPLOYMENT COMPLETE

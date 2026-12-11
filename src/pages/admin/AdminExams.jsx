@@ -109,8 +109,10 @@ export default function AdminExams() {
   const [workspaceClass, setWorkspaceClass] = useState('');
   const [marksData, setMarksData] = useState([]);
   const [reportDetailsStudent, setReportDetailsStudent] = useState(null);
-  const [reportDetailsForm, setReportDetailsForm] = useState({ conduct: '', attitude: '', interest: '' });
+  const [reportDetailsForm, setReportDetailsForm] = useState({ conduct: '', attitude: '', interest: '', attendance_days_present: '' });
   const [savingReportDetails, setSavingReportDetails] = useState(false);
+  const [attendanceDaysInput, setAttendanceDaysInput] = useState('');
+  const [savingAttendanceDays, setSavingAttendanceDays] = useState(false);
   const [grades, setGrades] = useState([]);
   const [savingMarks, setSavingMarks] = useState(false);
   const [resultsLoaded, setResultsLoaded] = useState(false);
@@ -442,6 +444,7 @@ export default function AdminExams() {
 
   const openWorkspace = async (exam) => {
     setWorkspace(exam);
+    setAttendanceDaysInput(exam.total_attendance_days == null ? '' : String(exam.total_attendance_days));
     setWorkspaceClass('');
     setExamSubjects([]);
     setMarksData([]);
@@ -602,7 +605,7 @@ export default function AdminExams() {
       if (studentIds.length) {
         const { data, error } = await retryTimedOutRequest(() => supabase
           .from('exam_student_details')
-          .select('student_id, conduct, attitude, interest')
+          .select('student_id, conduct, attitude, interest, attendance_days_present')
           .eq('exam_id', workspace.id)
           .in('student_id', studentIds));
         if (error) throw new Error(error.message);
@@ -618,6 +621,9 @@ export default function AdminExams() {
           conduct: detailsMap.get(student.student_id)?.conduct || '',
           attitude: detailsMap.get(student.student_id)?.attitude || '',
           interest: detailsMap.get(student.student_id)?.interest || '',
+          attendance_days_present: detailsMap.get(student.student_id)?.attendance_days_present == null
+            ? ''
+            : String(detailsMap.get(student.student_id).attendance_days_present),
         },
         scores: Object.fromEntries(
           classSubjects.map((sbj) => {
@@ -1340,12 +1346,29 @@ export default function AdminExams() {
   const saveStudentReportDetails = async () => {
     const student = reportDetailsStudent?.student;
     if (!workspace?.id || !student?.student_id) return;
+    const rawAttendanceDays = String(reportDetailsForm.attendance_days_present ?? '').trim();
+    const attendanceDays = rawAttendanceDays === '' ? null : Number(rawAttendanceDays);
+    if (
+      attendanceDays !== null &&
+      (!Number.isInteger(attendanceDays) || attendanceDays < 0 ||
+        (workspace.total_attendance_days != null && attendanceDays > workspace.total_attendance_days))
+    ) {
+      toast.error(
+        'Invalid attendance days',
+        workspace.total_attendance_days == null
+          ? 'Enter a whole number of days present.'
+          : `Days present must be a whole number from 0 to ${workspace.total_attendance_days}.`
+      );
+      return;
+    }
     setSavingReportDetails(true);
     const reportDetails = {
       conduct: reportDetailsForm.conduct || null,
       attitude: reportDetailsForm.attitude || null,
       interest: reportDetailsForm.interest || null,
+      attendance_days_present: attendanceDays,
     };
+
     try {
       const { error } = await supabase.from('exam_student_details').upsert(
         { exam_id: workspace.id, student_id: student.student_id, ...reportDetails },
@@ -1363,6 +1386,47 @@ export default function AdminExams() {
       toast.error('Could not save report card details', err.message);
     } finally {
       setSavingReportDetails(false);
+    }
+  };
+
+  const saveTotalAttendanceDays = async () => {
+    if (!workspace?.id) return;
+    const rawDays = attendanceDaysInput.trim();
+    const totalDays = rawDays === '' ? null : Number(rawDays);
+    if (totalDays !== null && (!Number.isInteger(totalDays) || totalDays < 1)) {
+      toast.error('Invalid total days', 'Enter a positive whole number of school days, or leave it blank to use recorded attendance.');
+      return;
+    }
+    setSavingAttendanceDays(true);
+    try {
+      if (totalDays !== null) {
+        const { data, error } = await supabase
+          .from('exam_student_details')
+          .select('student_id')
+          .eq('exam_id', workspace.id)
+          .gt('attendance_days_present', totalDays)
+          .limit(1);
+        if (error) throw new Error(error.message);
+        if (data?.length) {
+          throw new Error('Total school days cannot be less than a student’s days present. Update the student attendance first.');
+        }
+      }
+      const { error } = await supabase
+        .from('exams')
+        .update({ total_attendance_days: totalDays })
+        .eq('id', workspace.id)
+        .eq('school_id', schoolId);
+      if (error) throw new Error(error.message);
+      const updatedExam = { ...workspace, total_attendance_days: totalDays };
+      setWorkspace(updatedExam);
+      setExams((current) => current.map((exam) => exam.id === workspace.id ? updatedExam : exam));
+      toast.success('Attendance days saved', totalDays == null
+        ? 'Report cards will use recorded attendance.'
+        : `${totalDays} total school days will apply to all students.`);
+    } catch (err) {
+      toast.error('Could not save total attendance days', err.message);
+    } finally {
+      setSavingAttendanceDays(false);
     }
   };
 
@@ -1566,6 +1630,33 @@ export default function AdminExams() {
           </div>
         </div>
 
+        <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft">
+          <div className="w-full sm:max-w-xs">
+            <Input
+              label="Total school days"
+              type="number"
+              min="1"
+              step="1"
+              value={attendanceDaysInput}
+              onChange={(event) => setAttendanceDaysInput(event.target.value)}
+              placeholder="e.g. 70"
+              hint="This denominator applies to every student on this exam."
+            />
+          </div>
+          <Button
+            variant="secondary"
+            onClick={saveTotalAttendanceDays}
+            loading={savingAttendanceDays}
+            disabled={attendanceDaysInput === (workspace.total_attendance_days == null ? '' : String(workspace.total_attendance_days))}
+          >
+            <Save className="h-4 w-4" aria-hidden="true" />
+            Save total days
+          </Button>
+          <p className="text-xs text-slate-500">
+            Enter each student’s days present with the pencil beside their name. Leave this blank to use recorded attendance.
+          </p>
+        </div>
+
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end">
           <div className="w-full sm:max-w-xs">
             <label className="label">Class *</label>
@@ -1637,7 +1728,7 @@ export default function AdminExams() {
             {marksQuery ? <Badge tone="blue">Showing {visibleRows.length} of {marksData.length}</Badge> : null}
             <p className="text-xs text-slate-400">
               <span className="font-mono">Enter</span> moves to the next score field · totals and grades update live · scores auto-save after a pause · saved scores refresh every 5 seconds
-              <span className="block">Use the pencil beside a student to edit report-card conduct, attitude, and interest.</span>
+              <span className="block">Use the pencil beside a student to enter attendance days and edit report-card details.</span>
             </p>
           </div>
 
@@ -1909,7 +2000,7 @@ export default function AdminExams() {
         }
       >
         <p className="mb-4 text-sm text-slate-500">
-          Select the descriptions to show on this student’s report card for {workspace.name}.
+          Enter this student’s attendance and select the descriptions to show on their report card for {workspace.name}.
         </p>
         <div className="grid gap-4 sm:grid-cols-2">
           <Select
@@ -1936,6 +2027,17 @@ export default function AdminExams() {
             <option value="">Not selected</option>
             {REPORT_INTEREST_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </Select>
+          <Input
+            label={`Days present${workspace.total_attendance_days == null ? '' : ` (out of ${workspace.total_attendance_days})`}`}
+            type="number"
+            min="0"
+            max={workspace.total_attendance_days ?? undefined}
+            step="1"
+            value={reportDetailsForm.attendance_days_present ?? ''}
+            onChange={(event) => setReportDetailsForm((form) => ({ ...form, attendance_days_present: event.target.value }))}
+            placeholder="e.g. 20"
+            hint="This value is entered separately for each student."
+          />
         </div>
       </Modal>
       </div>
