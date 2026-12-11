@@ -40,11 +40,13 @@ function resolveLoginEmail(identifier) {
   const isSubAdminID = /^SA-([A-Z0-9]{1,3}-)?\d{4}$/i.test(identifier);
   const isTeacherID = /^TCH-([A-Z0-9]{1,3}-)?\d{4}$/i.test(identifier);
   const isAccountantID = /^ACC-([A-Z0-9]{1,3}-)?\d{4}$/i.test(identifier);
+  const isExaminerID = /^EXM-[A-Z0-9]{8}$/i.test(identifier);
   const isSchoolID = /^SCH-(TRIAL-)?([A-Z0-9]{1,3}-)?\d{4}$/i.test(identifier);
   if (isStudentID) return identifier + '@student.local';
   if (isSubAdminID) return identifier.toLowerCase() + '@subadmin.local';
   if (isTeacherID) return identifier.toLowerCase() + '@teacher.local';
   if (isAccountantID) return identifier.toLowerCase() + '@accountant.local';
+  if (isExaminerID) return identifier.toLowerCase() + '@examiner.local';
   if (isSchoolID) return identifier.toLowerCase() + '@school.local';
   if (identifier.includes('@')) return identifier;
   return null;
