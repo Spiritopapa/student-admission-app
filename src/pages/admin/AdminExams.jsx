@@ -26,6 +26,9 @@ const DEFAULT_REPORT_FIELD_OPTIONS = { dateOfBirth: true, position: true, overal
 // in-progress mark or create a competing request.
 const ENABLE_BACKGROUND_SCORE_REFRESH = false;
 const SCORE_REFRESH_INTERVAL_MS = 5_000;
+const QUERY_PAGE_SIZE = 1000;
+const STUDENT_ID_CHUNK_SIZE = 200;
+const QUERY_CONCURRENCY = 4;
 const isStatementTimeout = (error) => error?.message?.toLowerCase().includes('statement timeout');
 
 // A temporary Postgres timeout should not close the score-entry workspace.
@@ -37,6 +40,35 @@ async function retryTimedOutRequest(request) {
     result = await request();
   }
   return result;
+}
+
+async function fetchAllPages(queryPage) {
+  const rows = [];
+  for (let offset = 0; ; offset += QUERY_PAGE_SIZE) {
+    const { data, error } = await queryPage(offset, offset + QUERY_PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const page = data || [];
+    rows.push(...page);
+    if (page.length < QUERY_PAGE_SIZE) return rows;
+  }
+}
+
+async function fetchRowsForStudentIds(studentIds, queryPage) {
+  const chunks = [];
+  for (let index = 0; index < studentIds.length; index += STUDENT_ID_CHUNK_SIZE) {
+    chunks.push(studentIds.slice(index, index + STUDENT_ID_CHUNK_SIZE));
+  }
+
+  const rows = [];
+  for (let index = 0; index < chunks.length; index += QUERY_CONCURRENCY) {
+    const batch = await Promise.all(
+      chunks
+        .slice(index, index + QUERY_CONCURRENCY)
+        .map((studentIdChunk) => fetchAllPages((from, to) => queryPage(studentIdChunk, from, to)))
+    );
+    batch.forEach((batchRows) => batchRows.forEach((row) => rows.push(row)));
+  }
+  return rows;
 }
 
 const REPORT_CONDUCT_OPTIONS = [
@@ -230,21 +262,28 @@ export default function AdminExams() {
     for (let index = 0; index < examRows.length; index += 4) {
       const slice = examRows.slice(index, index + 4);
       const results = await Promise.all(slice.map((exam) => (
-        supabase.from('exam_subjects').select('exam_id, class_name, subject').eq('exam_id', exam.id)
+        fetchAllPages((from, to) => retryTimedOutRequest(() => supabase
+          .from('exam_subjects')
+          .select('exam_id, class_name, subject')
+          .eq('exam_id', exam.id)
+          .order('subject')
+          .order('class_name')
+          .order('id')
+          .range(from, to)))
+          .then((rows) => ({ data: rows, error: null }))
+          .catch((error) => ({ data: null, error }))
       )));
       results.forEach((result) => {
         if (!result.error) {
           examSubjectRows.push(...(result.data || []));
-          return;
-        }
-        if (isStatementTimeout(result.error)) {
+        } else if (isStatementTimeout(result.error)) {
           subjectTimeouts += 1;
-          return;
+        } else {
+          throw new Error(result.error.message);
         }
-        throw new Error(result.error.message);
       });
     }
-    if (subjectTimeouts && !examSubjectRows.length && examRows.length) {
+    if (subjectTimeouts && examRows.length) {
       throw new Error('canceling statement due to statement timeout');
     }
 
@@ -453,24 +492,14 @@ export default function AdminExams() {
     setLastSavedAt(null);
     setMarksQuery('');
     try {
-      const [
-        { data: rows, error: subjectsError },
-        { data: gradeRows, error: gradesError },
-      ] = await Promise.all([
-        retryTimedOutRequest(() => supabase.from('exam_subjects').select('*').eq('exam_id', exam.id).order('subject')),
-        retryTimedOutRequest(() => supabase.from('grading_systems').select('*').eq('school_id', schoolId)),
-      ]);
-      // Keep the workspace open even if a nonessential initial read is slow.
-      // Selecting a class performs the authoritative subject synchronization.
-      if (subjectsError) {
-        if (isStatementTimeout(subjectsError)) console.warn('Initial exam subjects load timed out.', subjectsError);
-        else throw new Error(subjectsError.message);
-      }
+      const { data: gradeRows, error: gradesError } = await retryTimedOutRequest(() => supabase
+        .from('grading_systems')
+        .select('*')
+        .eq('school_id', schoolId));
       if (gradesError) {
         if (isStatementTimeout(gradesError)) console.warn('Initial grading scale load timed out.', gradesError);
         else throw new Error(gradesError.message);
       }
-      setExamSubjects(rows || []);
       setGrades(gradeRows || []);
     } catch (err) {
       toast.error('Could not open exam workspace', err.message);
@@ -486,20 +515,48 @@ export default function AdminExams() {
     let current;
     let syncError;
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const [classSubjectsResult, examSubjectsResult] = await Promise.all([
-        supabase.from('class_subjects').select('subject_name').eq('school_id', schoolId).eq('class_name', cls),
-        supabase.from('exam_subjects').select('*').eq('exam_id', workspace.id).order('subject'),
-      ]);
-      syncError = classSubjectsResult.error || examSubjectsResult.error;
-      if (!syncError) {
-        classSubs = classSubjectsResult.data || [];
-        current = examSubjectsResult.data || [];
+      try {
+        const [classSubjectRows, classExamRows, sharedExamRows, blankClassExamRows] = await Promise.all([
+          fetchAllPages((from, to) => supabase
+            .from('class_subjects')
+            .select('subject_name')
+            .eq('school_id', schoolId)
+            .eq('class_name', cls)
+            .order('subject_name')
+            .range(from, to)),
+          fetchAllPages((from, to) => supabase
+            .from('exam_subjects')
+            .select('*')
+            .eq('exam_id', workspace.id)
+            .eq('class_name', cls)
+            .order('subject')
+            .order('id')
+            .range(from, to)),
+          fetchAllPages((from, to) => supabase
+            .from('exam_subjects')
+            .select('*')
+            .eq('exam_id', workspace.id)
+            .is('class_name', null)
+            .order('subject')
+            .order('id')
+            .range(from, to)),
+          fetchAllPages((from, to) => supabase
+            .from('exam_subjects')
+            .select('*')
+            .eq('exam_id', workspace.id)
+            .eq('class_name', '')
+            .order('subject')
+            .order('id')
+            .range(from, to)),
+        ]);
+        classSubs = classSubjectRows;
+        current = [...classExamRows, ...sharedExamRows, ...blankClassExamRows];
         break;
+      } catch (error) {
+        syncError = error;
+        if (!isStatementTimeout(syncError) || attempt === 1) throw syncError;
+        await new Promise((resolve) => setTimeout(resolve, 400));
       }
-      if (!isStatementTimeout(syncError) || attempt === 1) {
-        throw new Error(syncError.message);
-      }
-      await new Promise((resolve) => setTimeout(resolve, 400));
     }
 
     const assignedSubjects = new Set(
@@ -548,17 +605,14 @@ export default function AdminExams() {
     if (!workspaceClass) return;
     setSyncing(true);
     setResultsLoaded(false);
-    setMarksData([]);
     try {
       const subjects = await syncClassSubjects(workspaceClass);
       await loadMarks(subjects);
     } catch (err) {
-      if (!isStatementTimeout(err)) {
-        toast.error('Could not sync subjects', err.message);
-      } else {
-        console.warn('Subject synchronization timed out; showing the last synchronized score sheet.', err);
-      }
-      loadMarks();
+      toast.error(
+        'Could not sync subjects',
+        isStatementTimeout(err) ? 'The complete subject list could not be loaded. Please retry.' : err.message
+      );
     } finally {
       setSyncing(false);
     }
@@ -569,14 +623,15 @@ export default function AdminExams() {
     const requestId = ++marksLoadIdRef.current;
     setResultsLoaded(false);
     try {
-      const { data: students, error: studentsError } = await retryTimedOutRequest(() => supabase
+      const students = await fetchAllPages((from, to) => retryTimedOutRequest(() => supabase
         .from('applications')
         .select('id, student_id, first_name, middle_name, last_name, student_photo_url')
         .eq('school_id', schoolId)
         .eq('class_applying', workspaceClass)
         .eq('status', 'admitted')
-        .order('last_name'));
-      if (studentsError) throw new Error(studentsError.message);
+        .order('last_name')
+        .order('student_id')
+        .range(from, to)));
 
       // A student can appear more than once if the applications table holds
       // duplicate rows; keep one score-sheet row per student_id so the same
@@ -591,25 +646,28 @@ export default function AdminExams() {
       const studentIds = uniqueStudents.map((student) => student.student_id).filter(Boolean);
       const [resultsResult, detailsResult] = await Promise.all([
         studentIds.length && classSubjects.length
-          ? retryTimedOutRequest(() => supabase
+          ? fetchRowsForStudentIds(studentIds, (studentIdChunk, from, to) => retryTimedOutRequest(() => supabase
             .from('exam_results')
             .select('student_id, subject, class_score, exam_score_input, exam_score')
             .eq('exam_id', workspace.id)
-            .in('student_id', studentIds)
-            .in('subject', classSubjects.map((sbj) => sbj.subject)))
-          : Promise.resolve({ data: [], error: null }),
+            .in('student_id', studentIdChunk)
+            .in('subject', classSubjects.map((sbj) => sbj.subject))
+            .order('student_id')
+            .order('subject')
+            .range(from, to)))
+          : Promise.resolve([]),
         studentIds.length
-          ? retryTimedOutRequest(() => supabase
+          ? fetchRowsForStudentIds(studentIds, (studentIdChunk, from, to) => retryTimedOutRequest(() => supabase
             .from('exam_student_details')
             .select('student_id, conduct, attitude, interest, attendance_days_present')
             .eq('exam_id', workspace.id)
-            .in('student_id', studentIds))
-          : Promise.resolve({ data: [], error: null }),
+            .in('student_id', studentIdChunk)
+            .order('student_id')
+            .range(from, to)))
+          : Promise.resolve([]),
       ]);
-      if (resultsResult.error) throw new Error(resultsResult.error.message);
-      if (detailsResult.error) throw new Error(detailsResult.error.message);
-      const results = resultsResult.data || [];
-      const studentDetails = detailsResult.data || [];
+      const results = resultsResult;
+      const studentDetails = detailsResult;
 
       if (requestId !== marksLoadIdRef.current) return;
       const resultMap = new Map(results.map((r) => [`${r.student_id}|${r.subject}`, r]));
@@ -643,6 +701,7 @@ export default function AdminExams() {
       if (requestId === marksLoadIdRef.current) {
         if (isStatementTimeout(err)) {
           console.warn('Score sheet load timed out; keeping the current sheet intact.', err);
+          toast.error('Could not load scoresheet', 'The complete set of class scores did not finish loading. Please retry.');
         } else {
           toast.error('Could not load scoresheet', err.message);
         }
@@ -667,12 +726,10 @@ export default function AdminExams() {
         .catch((err) => {
           if (cancelled) return;
           setSyncing(false);
-          if (!isStatementTimeout(err)) {
-            toast.error('Could not sync subjects', err.message);
-          } else {
-            console.warn('Subject synchronization timed out; showing the last synchronized score sheet.', err);
-          }
-          loadMarks();
+          toast.error(
+            'Could not sync subjects',
+            isStatementTimeout(err) ? 'The complete subject list could not be loaded. Please select the class again to retry.' : err.message
+          );
         });
       return () => {
         cancelled = true;
@@ -1669,6 +1726,7 @@ export default function AdminExams() {
                     onClick={() => {
                       if (dirty) saveAllResults(null, { automatic: true });
                       setWorkspaceClass(active ? '' : c.name);
+                      if (active) setExamSubjects([]);
                       setDisplaySubject('');
                       setMarksQuery('');
                     }}

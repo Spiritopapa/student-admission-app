@@ -5,6 +5,9 @@ CREATE INDEX IF NOT EXISTS idx_applications_exam_sheet
   ON public.applications (school_id, class_applying, last_name, student_id)
   WHERE status = 'admitted';
 
+CREATE INDEX IF NOT EXISTS idx_exam_subjects_exam_class_subject
+  ON public.exam_subjects (exam_id, class_name, subject, id);
+
 DROP POLICY IF EXISTS "Examiners manage school students" ON public.applications;
 CREATE POLICY "Examiners manage school students"
   ON public.applications FOR ALL
