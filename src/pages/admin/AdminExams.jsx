@@ -1268,6 +1268,15 @@ export default function AdminExams() {
     const rankByStudentId = new Map(
       rankedRows.map((entry, index) => [entry.row.student.student_id, index + 1])
     );
+    const orderedReportRows = isSingleSubjectSheet
+      ? reportRows
+      : [...reportRows].sort((a, b) => {
+          const rankA = rankByStudentId.get(a.row.student.student_id);
+          const rankB = rankByStudentId.get(b.row.student.student_id);
+          if (rankA == null) return rankB == null ? 0 : 1;
+          if (rankB == null) return -1;
+          return rankA - rankB;
+        });
     const sheetTitle = isSingleSubjectSheet
       ? `${selectedSubject} Score Sheet - ${workspaceClass}`
       : `General Score Sheet - ${workspaceClass}`;
@@ -1277,7 +1286,7 @@ export default function AdminExams() {
     const scoreHeaders = classSubjects
       .map(() => '<th>Class (50)</th><th>Exam (100)</th><th>Total</th>')
       .join('');
-    const bodyRows = reportRows
+    const bodyRows = orderedReportRows
       .map((entry) => {
         const student = entry.row.student;
         const name = buildStudentName(student.first_name, student.middle_name, student.last_name);
