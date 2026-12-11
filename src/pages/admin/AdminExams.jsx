@@ -568,7 +568,6 @@ export default function AdminExams() {
     if (!workspace || !workspaceClass) return;
     const requestId = ++marksLoadIdRef.current;
     setResultsLoaded(false);
-    setMarksData([]);
     try {
       const { data: students, error: studentsError } = await retryTimedOutRequest(() => supabase
         .from('applications')
@@ -590,27 +589,27 @@ export default function AdminExams() {
       });
       const classSubjects = visibleSubjectsForWorkspace(subjectRows);
       const studentIds = uniqueStudents.map((student) => student.student_id).filter(Boolean);
-      let results = [];
-      if (studentIds.length && classSubjects.length) {
-        const { data, error } = await retryTimedOutRequest(() => supabase
-          .from('exam_results')
-          .select('student_id, subject, class_score, exam_score_input, exam_score')
-          .eq('exam_id', workspace.id)
-          .in('student_id', studentIds)
-          .in('subject', classSubjects.map((sbj) => sbj.subject)));
-        if (error) throw new Error(error.message);
-        results = data || [];
-      }
-      let studentDetails = [];
-      if (studentIds.length) {
-        const { data, error } = await retryTimedOutRequest(() => supabase
-          .from('exam_student_details')
-          .select('student_id, conduct, attitude, interest, attendance_days_present')
-          .eq('exam_id', workspace.id)
-          .in('student_id', studentIds));
-        if (error) throw new Error(error.message);
-        studentDetails = data || [];
-      }
+      const [resultsResult, detailsResult] = await Promise.all([
+        studentIds.length && classSubjects.length
+          ? retryTimedOutRequest(() => supabase
+            .from('exam_results')
+            .select('student_id, subject, class_score, exam_score_input, exam_score')
+            .eq('exam_id', workspace.id)
+            .in('student_id', studentIds)
+            .in('subject', classSubjects.map((sbj) => sbj.subject)))
+          : Promise.resolve({ data: [], error: null }),
+        studentIds.length
+          ? retryTimedOutRequest(() => supabase
+            .from('exam_student_details')
+            .select('student_id, conduct, attitude, interest, attendance_days_present')
+            .eq('exam_id', workspace.id)
+            .in('student_id', studentIds))
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+      if (resultsResult.error) throw new Error(resultsResult.error.message);
+      if (detailsResult.error) throw new Error(detailsResult.error.message);
+      const results = resultsResult.data || [];
+      const studentDetails = detailsResult.data || [];
 
       if (requestId !== marksLoadIdRef.current) return;
       const resultMap = new Map(results.map((r) => [`${r.student_id}|${r.subject}`, r]));

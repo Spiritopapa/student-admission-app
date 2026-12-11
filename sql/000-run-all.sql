@@ -708,6 +708,7 @@
 -- Manual exam attendance: per-student days present and shared total days.
 \i 103-exam-manual-attendance.sql
 \i 104-examiners.sql
+\i 105-examiner-scoresheet-performance.sql
 -- ============================================================
 -- ============================================================
 --  SCHEMA DEPLOYMENT COMPLETE
