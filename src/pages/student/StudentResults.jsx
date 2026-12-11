@@ -202,7 +202,6 @@ export default function StudentResults() {
   const report = useMemo(() => {
     if (!results.length) return null;
     let total = 0;
-    let entered = 0;
     const resultMap = new Map(results.map((result) => [result.subject.toLowerCase(), result]));
     const positionsBySubject = new Map(
       positions.map((position) => [position.subject.toLowerCase(), position.subject_rank])
@@ -217,8 +216,8 @@ export default function StudentResults() {
         const marks = result?.marks_obtained != null ? Number(result.marks_obtained) : null;
         if (marks != null) {
           total += marks;
-          entered += 1;
         }
+        const grade = marks == null ? { grade: '-', cls: '' } : gradeForScale(scale?.rows || [], marks, subject);
         return {
           id: result?.id || subject,
           subject,
@@ -227,11 +226,11 @@ export default function StudentResults() {
           exam_score: result?.exam_score != null ? Number(result.exam_score) : null,
           marks,
           rank: positionsBySubject.get(subject.toLowerCase()) || null,
-          grade: marks == null ? { grade: '-', cls: '' } : gradeForScale(scale?.rows || [], marks, subject),
-          level: marks == null ? { text: '-' } : getPerformanceLevel(marks),
+          grade,
+          level: marks == null ? { text: '-' } : getPerformanceLevel(marks, grade),
         };
       });
-    const average = entered ? total / entered : 0;
+    const average = reportSubjects.length ? total / reportSubjects.length : 0;
     const overallPosition = details?.overall_position || positions[0]?.overall_position || null;
     const gradingKey = (scale?.rows || [])
       .filter((row) => !row.subject_name)
@@ -247,13 +246,13 @@ export default function StudentResults() {
       average,
       averageGrade: gradeForScale(scale?.rows || [], average, ''),
       position: overallPosition ? ordinal(overallPosition) : '-',
-      level: getPerformanceLevel(average),
+      level: getPerformanceLevel(average, gradeForScale(scale?.rows || [], average, '')),
       gradingKey,
       interest: interest ? interest.charAt(0).toUpperCase() + interest.slice(1) : '-',
       attitude: attitude ? attitude.charAt(0).toUpperCase() + attitude.slice(1) : '-',
       conduct: conduct === '-' ? conduct : conduct.charAt(0).toUpperCase() + conduct.slice(1),
-      teacherRemarks: details?.class_teacher_remarks || getTeacherRemarks(average),
-      headRemarks: details?.head_teacher_remarks || getHeadTeacherRemarks(average),
+      teacherRemarks: details?.class_teacher_remarks || getTeacherRemarks(average, gradeForScale(scale?.rows || [], average, '')),
+      headRemarks: details?.head_teacher_remarks || getHeadTeacherRemarks(average, gradeForScale(scale?.rows || [], average, '')),
     };
   }, [results, subjects, positions, details, application, scale]);
 

@@ -84,16 +84,20 @@ async function getGradingScale(schoolId, className = '') {
 }
 
 // Position (1-based) of a student among classmates by average marks in an exam.
-function computeClassPosition(allResults, classStudentIds, studentId) {
+function computeClassPosition(allResults, classStudentIds, studentId, subjects = []) {
+  const subjectKeys = new Set(subjects.map((subject) => String(subject).trim().toLowerCase()));
   const avgs = {};
   (allResults || []).forEach((r) => {
     if (!classStudentIds.has(r.student_id)) return;
+    if (subjectKeys.size && !subjectKeys.has(String(r.subject).trim().toLowerCase())) return;
     if (!avgs[r.student_id]) avgs[r.student_id] = { total: 0, count: 0 };
     avgs[r.student_id].total += Number(r.marks_obtained) || 0;
     avgs[r.student_id].count += 1;
   });
   const sorted = Object.entries(avgs)
-    .map(([sid, d]) => ({ sid, avg: d.count ? d.total / d.count : 0 }))
+    // Use the configured subject count as the denominator. Missing marks must
+    // not improve a student's average or class position.
+    .map(([sid, d]) => ({ sid, avg: subjectKeys.size ? d.total / subjectKeys.size : d.total / d.count }))
     .sort((a, b) => b.avg - a.avg || a.sid.localeCompare(b.sid));
   const idx = sorted.findIndex((s) => s.sid === studentId);
   return idx >= 0 ? idx + 1 : null;
@@ -223,12 +227,12 @@ function renderReportCardHTML({
   const subjectStats = {};
   (allResults || []).forEach((r) => {
     if (!classIds.has(r.student_id)) return;
-    if (!subjectStats[r.subject]) subjectStats[r.subject] = {};
-    subjectStats[r.subject][r.student_id] = Number(r.marks_obtained) || 0;
+    const subjectKey = String(r.subject || '').trim().toLowerCase();
+    if (!subjectStats[subjectKey]) subjectStats[subjectKey] = {};
+    subjectStats[subjectKey][r.student_id] = Number(r.marks_obtained) || 0;
   });
 
   let total = 0;
-  let entered = 0;
   const rowsHtml = subjects
     .map((sub) => {
       const r = resultMap.get(sub.toLowerCase());
@@ -237,16 +241,15 @@ function renderReportCardHTML({
       const examScore = r && r.exam_score != null ? Number(r.exam_score) : 0;
       if (marks != null) {
         total += marks;
-        entered += 1;
       }
-      const stats = subjectStats[sub] || {};
+      const stats = subjectStats[String(sub).trim().toLowerCase()] || {};
       const sorted = Object.entries(stats).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
       let pos = null;
       sorted.forEach(([sid], idx) => {
         if (sid === app.student_id) pos = idx + 1;
       });
       const g = marks == null ? { grade: '-' } : gradeForScale(gradingScale || [], marks, sub);
-      const perf = marks == null ? { text: '-' } : getPerformanceLevel(marks);
+      const perf = marks == null ? { text: '-' } : getPerformanceLevel(marks, g);
       return `<tr>
         <td>${esc(sub)}</td>
         <td class="num">${r ? classScore.toFixed(1) : '-'}</td>
@@ -259,13 +262,13 @@ function renderReportCardHTML({
     })
     .join('');
 
-  const average = entered ? total / entered : 0;
+  const average = subjects.length ? total / subjects.length : 0;
   const avgGrade = gradeForScale(gradingScale || [], average, '');
-  const overallPosition = details?.overall_position || computeClassPosition(allResults, classIds, app.student_id);
+  const overallPosition = details?.overall_position || computeClassPosition(allResults, classIds, app.student_id, subjects);
   const positionDisplay = overallPosition ? ordinal(overallPosition) : '-';
   const name = buildStudentName(app.first_name, app.middle_name, app.last_name);
-  const remarks = details?.class_teacher_remarks || getTeacherRemarks(average);
-  const headRemarks = details?.head_teacher_remarks || getHeadTeacherRemarks(average);
+  const remarks = details?.class_teacher_remarks || getTeacherRemarks(average, avgGrade);
+  const headRemarks = details?.head_teacher_remarks || getHeadTeacherRemarks(average, avgGrade);
   const interest = details ? details.interest : app.interest || '';
   const attitude = details ? details.attitude : app.attitude || '';
   const conduct = details?.conduct || '';

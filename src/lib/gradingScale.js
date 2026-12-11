@@ -9,8 +9,8 @@
  *   subject_name "Maths"   -> subject-specific band for an exact subject
  *
  * When a score is resolved the MOST SPECIFIC scope wins:
- * class+subject -> class+overall -> school+subject -> school+overall ->
- * system default overall (the seeded A-F scale).
+ * subject-specific -> overall, with class-scoped rows taking precedence over
+ * school-scoped rows at the same specificity.
  *
  * Consumers (AdminGrading, AdminExams, TeacherExams, examReports, StudentResults)
  * all go through fetchGradingScale() + gradeForScale() so one source of truth
@@ -67,16 +67,22 @@ export function sortScaleRows(rows = []) {
 
 /**
  * Resolve the effective scale for one class from every school grading row.
- * Class-specific rows win; otherwise school-wide (class_name NULL) rows;
- * otherwise the synthetic system default A-F scale.
+ * Class-specific rows are combined with school-wide rows so a class override
+ * can contain only the bands it needs to change. Class rows take precedence
+ * over school rows when both define the same subject/grade band.
  * Returns { rows, source: 'class'|'school'|'default', hasOverride }.
  */
 export function resolveScale(rows = [], className = '') {
   const cls = String(className || '').trim();
   const custom = sortScaleRows(rows.filter((r) => String(r.class_name || '').trim() === cls));
-  if (custom.length) return { rows: custom, source: 'class', hasOverride: true };
   const school = sortScaleRows(rows.filter((r) => !String(r.class_name || '').trim()));
-  if (school.length) return { rows: school, source: 'school', hasOverride: false };
+  if (custom.length || school.length) {
+    const merged = [
+      ...custom.map((row) => ({ ...row, _scopePriority: 2 })),
+      ...school.map((row) => ({ ...row, _scopePriority: 1 })),
+    ];
+    return { rows: merged, source: custom.length ? 'class' : 'school', hasOverride: custom.length > 0 };
+  }
   return { rows: sortScaleRows(DEFAULT_GRADES), source: 'default', hasOverride: false };
 }
 // Small module-level cache per (school, class) so the score sheet / previews
@@ -112,16 +118,20 @@ export function gradeForScale(rows, marks, subject = '') {
     : [];
   const overallPool = list.filter((r) => !String(r.subject_name || '').trim());
   const matchIn = (pool) =>
-    [...pool].sort((a, b) => (Number(b.min_score) || 0) - (Number(a.min_score) || 0))
+    [...pool].sort((a, b) =>
+      (Number(b._scopePriority) || 0) - (Number(a._scopePriority) || 0)
+      || (Number(b.min_score) || 0) - (Number(a.min_score) || 0)
+    )
       .find((b) => score >= Number(b.min_score) && score <= Number(b.max_score ?? 100));
   // Highest priority: a matching subject-specific band.
   let row = matchIn(subjectRows);
   // Subject bands never cover a score -> fall back to the overall scale.
   if (!row) row = matchIn(overallPool);
-  // Below every boundary: use the lowest band of whichever pool provided bands.
+  // A score in an uncovered gap is not allowed to silently inherit an
+  // unrelated band. The grading editor can be used incrementally, so report
+  // the gap explicitly until the scale is completed.
   if (!row) {
-    const pool = subjectRows.length ? subjectRows : overallPool;
-    row = [...pool].sort((a, b) => (Number(a.min_score) || 0) - (Number(b.min_score) || 0))[0];
+    return { grade: '-', desc: 'Unclassified score', cls: 'grade-f' };
   }
   if (!row) return { grade: 'F', desc: 'Fail', cls: 'grade-f' };
   return {

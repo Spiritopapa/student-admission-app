@@ -53,7 +53,12 @@ export function getSubjectGrade(marks) {
   return { grade: 'F', cls: 'grade-f' };
 }
 
-export function getPerformanceLevel(marks) {
+export function getPerformanceLevel(marks, gradeInfo = null) {
+  if (gradeInfo?.grade) {
+    const description = String(gradeInfo.desc || gradeInfo.grade).trim();
+    const cls = String(gradeInfo.cls || '').replace(/^grade-/, '');
+    return { text: description || gradeInfo.grade, cls: cls || 'needs-improvement' };
+  }
   const m = Number(marks || 0);
   if (m >= 80) return { text: 'Excellent', cls: 'excellent' };
   if (m >= 70) return { text: 'Very Good', cls: 'very-good' };
@@ -63,7 +68,10 @@ export function getPerformanceLevel(marks) {
   return { text: 'Needs Improvement', cls: 'needs-improvement' };
 }
 
-export function getTeacherRemarks(average) {
+export function getTeacherRemarks(average, gradeInfo = null) {
+  if (gradeInfo?.grade) {
+    return `Overall performance: ${gradeInfo.desc || gradeInfo.grade}. Continue working consistently to improve further.`;
+  }
   const a = Number(average || 0);
   if (a >= 80) return 'Excellent performance! Keep up the great work.';
   if (a >= 70) return 'Very good performance. Can do even better with more effort.';
@@ -73,7 +81,10 @@ export function getTeacherRemarks(average) {
   return 'Poor performance. Urgent intervention and parent-teacher meeting required.';
 }
 
-export function getHeadTeacherRemarks(average) {
+export function getHeadTeacherRemarks(average, gradeInfo = null) {
+  if (gradeInfo?.grade) {
+    return `The student's overall result is ${gradeInfo.desc || gradeInfo.grade}. Continued support and consistent effort are encouraged.`;
+  }
   const a = Number(average || 0);
   if (a >= 80)
     return 'An outstanding performance worthy of commendation. The student has demonstrated excellence across all subjects. Keep nurturing this potential.';
