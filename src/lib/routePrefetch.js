@@ -29,6 +29,7 @@ const loaders = {
   '/admin/subjects': () => import('../pages/admin/AdminSubjects'),
   '/admin/teachers': () => import('../pages/admin/AdminTeachers'),
   '/admin/accountants': () => import('../pages/admin/AdminAccountants'),
+  '/admin/examiners': () => import('../pages/admin/AdminExaminers'),
   '/admin/payslips': () => import('../pages/admin/AdminPayslips'),
   '/admin/announcements': () => import('../pages/admin/AdminAnnouncements'),
   '/admin/attendance': () => import('../pages/admin/AdminAttendance'),
@@ -56,6 +57,13 @@ const loaders = {
   '/accountant/receipts': () => import('../pages/accountant/AccountantReceipts'),
   '/accountant/debtors': () => import('../pages/accountant/AccountantDebtors'),
 
+  '/examiner': () => import('../pages/examiner/ExaminerHome'),
+  '/examiner/exams': () => import('../pages/admin/AdminExams'),
+  '/examiner/grading': () => import('../pages/admin/AdminGrading'),
+  '/examiner/subjects': () => import('../pages/admin/AdminSubjects'),
+  '/examiner/classes': () => import('../pages/admin/AdminClasses'),
+  '/examiner/students': () => import('../pages/admin/AdminStudents'),
+
   '/superadmin': () => import('../pages/superadmin/SuperAdminHome'),
   '/superadmin/schools': () => import('../pages/superadmin/SuperAdminSchools'),
   '/superadmin/applications': () => import('../pages/superadmin/SuperAdminApplications'),
@@ -67,6 +75,7 @@ const loadProfile = () => import('../pages/shared/ProfilePage');
 loaders['/admin/profile'] = loadProfile;
 loaders['/teacher/profile'] = loadProfile;
 loaders['/accountant/profile'] = loadProfile;
+loaders['/examiner/profile'] = loadProfile;
 loaders['/superadmin/profile'] = loadProfile;
 
 const started = new Set();

@@ -4,6 +4,7 @@ export const ROLES = {
   SUB_ADMIN: 'sub_admin',
   TEACHER: 'teacher',
   ACCOUNTANT: 'accountant',
+  EXAMINER: 'examiner',
   STUDENT: 'student',
   PARENT: 'parent',
 };
@@ -14,6 +15,7 @@ export const ROLE_LABELS = {
   sub_admin: 'Sub Administrator',
   teacher: 'Teacher',
   accountant: 'Accountant',
+  examiner: 'Examiner',
   student: 'Student',
   parent: 'Parent',
 };

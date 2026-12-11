@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   full_name   TEXT NOT NULL,
   email       TEXT NOT NULL,
   role        TEXT NOT NULL DEFAULT 'student'
-              CHECK (role IN ('super_admin','admin','sub_admin','teacher','student','parent','accountant')),
+              CHECK (role IN ('super_admin','admin','sub_admin','teacher','student','parent','accountant','examiner')),
   school_id   UUID REFERENCES public.schools(id) ON DELETE SET NULL,
   created_at  TIMESTAMPTZ DEFAULT now()
 );

@@ -96,6 +96,8 @@ export function RoleRoute({ roles, children }) {
             ? '/teacher'
             : role === ROLES.ACCOUNTANT
               ? '/accountant'
+              : role === ROLES.EXAMINER
+                ? '/examiner'
               : role === ROLES.SUPER_ADMIN
                 ? '/superadmin'
                 : '/login';

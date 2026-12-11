@@ -42,6 +42,7 @@ function writeCachedLocks(schoolId, names) {
 
 function compactRoleKey(role) {
   if (role === 'admin' || role === 'sub_admin') return 'admin';
+  if (role === 'examiner') return 'examiner';
   return role || 'student';
 }
 
@@ -49,16 +50,16 @@ function compactRoleKey(role) {
 // is intentionally role-agnostic: a school-level lock applies to staff,
 // students and parents alike, rather than merely hiding an admin nav item.
 const MODULE_PATH_MAP = {
-  students: ['/admin/students'],
-  classes: ['/admin/classes'],
-  subjects: ['/admin/subjects'],
+  students: ['/admin/students', '/examiner/students'],
+  classes: ['/admin/classes', '/examiner/classes'],
+  subjects: ['/admin/subjects', '/examiner/subjects'],
   teachers: ['/admin/teachers'],
   accountants: ['/admin/accountants'],
   payslips: ['/admin/payslips'],
   parents: ['/admin/parents'],
   attendance: ['/admin/attendance', '/teacher/attendance', '/dashboard/attendance'],
-  exams: ['/admin/exams', '/teacher/exams', '/dashboard/results'],
-  grading: ['/admin/grading'],
+  exams: ['/admin/exams', '/teacher/exams', '/dashboard/results', '/examiner/exams'],
+  grading: ['/admin/grading', '/examiner/grading'],
   fees: ['/admin/fees', '/accountant/collect', '/accountant/receipts', '/accountant/debtors', '/dashboard/fees', '/parent/fees'],
   assessments: ['/admin/assessments', '/teacher/assessments', '/dashboard/assessments'],
   'income-expenses': ['/admin/income-expenses'],
@@ -148,7 +149,7 @@ export function DashboardLayout() {
     }
     setModuleLocksLoading(true);
     setLockSchoolResolved(false);
-    const source = roleKey === 'student' ? 'applications' : roleKey === 'teacher' ? 'teachers' : roleKey === 'accountant' ? 'accountants' : roleKey === 'parent' ? 'parent_links' : null;
+    const source = roleKey === 'student' ? 'applications' : roleKey === 'teacher' ? 'teachers' : roleKey === 'accountant' ? 'accountants' : roleKey === 'examiner' ? 'examiners' : roleKey === 'parent' ? 'parent_links' : null;
     if (!source) {
       setLockSchoolId(null);
       setLockSchoolResolved(true);

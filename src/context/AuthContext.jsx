@@ -261,6 +261,12 @@ async function applyGuards(user) {
     await ensureSchoolAccountActive(record.school_id);
   }
 
+  if (role === 'examiner') {
+    const record = await approvalFlow('examiners', 'link_examiner_to_user', 'School Administrator', '@examiner.local');
+    await healProfileSchool(record);
+    await ensureSchoolAccountActive(record.school_id);
+  }
+
   if (role === 'student') {
     const studentIdGuess =
       user.user_metadata?.student_id || user.user_metadata?.registration_id || null;
@@ -897,6 +903,37 @@ export function AuthProvider({ children }) {
     return { email, id };
   }, []);
 
+  const registerExaminer = useCallback(async ({ regId, password, phone }) => {
+    if (password.length < 6) throw new Error('Password must be at least 6 characters.');
+    const id = regId.trim().toUpperCase();
+    const { data: idExists, error: checkError } = await supabase.rpc('check_examiner_id_exists', {
+      p_registration_id: id,
+    });
+    if (checkError) throw new Error(checkError.message);
+    if (!idExists) throw new Error('Invalid Examiner ID. Please check with your School Administrator.');
+    const { data: examinerInfo, error: infoError } = await supabase
+      .rpc('get_examiner_registration_info', { p_registration_id: id })
+      .maybeSingle();
+    if (infoError) throw new Error(infoError.message);
+    if (!examinerInfo) throw new Error('Examiner record not found. Please check with your School Administrator.');
+    const email = id.toLowerCase() + '@examiner.local';
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name: examinerInfo.full_name,
+          role: 'examiner',
+          registration_id: id,
+          school_id: examinerInfo.school_id,
+          phone,
+        },
+      },
+    });
+    if (error) throw new Error(error.message);
+    return { email, id };
+  }, []);
+
   const registerSuperAdmin = useCallback(async ({ fullName, email, password, phone }) => {
     if (password.length < 6) throw new Error('Password must be at least 6 characters.');
     const { data: exists } = await supabase.rpc('super_admin_exists');
@@ -1012,6 +1049,7 @@ export function AuthProvider({ children }) {
       registerSubAdmin,
       registerTeacher,
       registerAccountant,
+      registerExaminer,
       registerSuperAdmin,
       registerSchool,
       superAdminExists,
@@ -1030,6 +1068,7 @@ export function AuthProvider({ children }) {
       registerSubAdmin,
       registerTeacher,
       registerAccountant,
+      registerExaminer,
       registerSuperAdmin,
       registerSchool,
       superAdminExists,

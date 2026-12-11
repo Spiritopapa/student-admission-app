@@ -22,7 +22,7 @@
 -- ============================================================
 
 -- ============================================================
---  TABLE REFERENCE (29 tables total):
+--  TABLE REFERENCE (30 tables total):
 -- ============================================================
 --  1.  schools               - School registrations
 --  2.  profiles              - User profiles with roles
@@ -50,12 +50,13 @@
 --  27. fees                  - Per-student fee records per term
 --  28. payment_transactions  - Individual payment records
 --  29. receipts              - Stored receipts with JSONB data
+--  30. examiners             - School examination staff
 -- ============================================================
 
 -- ============================================================
---  ROLES (7 roles):
+--  ROLES (8 roles):
 -- ============================================================
---  super_admin | admin | sub_admin | teacher | student | parent | accountant
+--  super_admin | admin | sub_admin | teacher | student | parent | accountant | examiner
 -- ============================================================
 
 -- ============================================================
@@ -706,6 +707,7 @@
 \i 096-fix-login-grants-and-self-claim-rls.sql
 -- Manual exam attendance: per-student days present and shared total days.
 \i 103-exam-manual-attendance.sql
+\i 104-examiners.sql
 -- ============================================================
 -- ============================================================
 --  SCHEMA DEPLOYMENT COMPLETE
@@ -713,7 +715,7 @@
 --  Next steps:
 --  1. Create a super_admin user via the app
 --  2. Register schools via super admin dashboard
---  3. School admins register sub_admins, teachers, accountants
+--  3. School admins register sub_admins, teachers, accountants, examiners
 --  4. Sub admins admit students and manage the school
 -- ============================================================
 --  OPTIONAL FIX SCRIPTS (run only if needed for existing data):

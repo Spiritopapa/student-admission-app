@@ -39,6 +39,7 @@ const AdminClasses = lazy(routeLoader('/admin/classes'));
 const AdminSubjects = lazy(routeLoader('/admin/subjects'));
 const AdminTeachers = lazy(routeLoader('/admin/teachers'));
 const AdminAccountants = lazy(routeLoader('/admin/accountants'));
+const AdminExaminers = lazy(routeLoader('/admin/examiners'));
 const AdminPayslips = lazy(routeLoader('/admin/payslips'));
 const AdminAnnouncements = lazy(routeLoader('/admin/announcements'));
 const AdminAttendance = lazy(routeLoader('/admin/attendance'));
@@ -65,6 +66,13 @@ const AccountantHome = lazy(routeLoader('/accountant'));
 const AccountantCollect = lazy(routeLoader('/accountant/collect'));
 const AccountantReceipts = lazy(routeLoader('/accountant/receipts'));
 const AccountantDebtors = lazy(routeLoader('/accountant/debtors'));
+
+const ExaminerHome = lazy(routeLoader('/examiner'));
+const ExaminerExams = lazy(routeLoader('/examiner/exams'));
+const ExaminerGrading = lazy(routeLoader('/examiner/grading'));
+const ExaminerSubjects = lazy(routeLoader('/examiner/subjects'));
+const ExaminerClasses = lazy(routeLoader('/examiner/classes'));
+const ExaminerStudents = lazy(routeLoader('/examiner/students'));
 
 const SuperAdminHome = lazy(routeLoader('/superadmin'));
 const SuperAdminSchools = lazy(routeLoader('/superadmin/schools'));
@@ -140,6 +148,7 @@ export default function App() {
           <Route path="/admin/subjects" element={<RoleRoute roles={['admin', 'sub_admin']}><AdminSubjects /></RoleRoute>} />
           <Route path="/admin/teachers" element={<RoleRoute roles={['admin', 'sub_admin']}><AdminTeachers /></RoleRoute>} />
           <Route path="/admin/accountants" element={<RoleRoute roles={['admin', 'sub_admin']}><AdminAccountants /></RoleRoute>} />
+          <Route path="/admin/examiners" element={<RoleRoute roles={['admin', 'sub_admin']}><AdminExaminers /></RoleRoute>} />
           <Route path="/admin/payslips" element={<RoleRoute roles={['admin', 'sub_admin']}><AdminPayslips /></RoleRoute>} />
           <Route path="/admin/announcements" element={<RoleRoute roles={['admin', 'sub_admin']}><AdminAnnouncements /></RoleRoute>} />
           <Route path="/admin/attendance" element={<RoleRoute roles={['admin', 'sub_admin']}><AdminAttendance /></RoleRoute>} />
@@ -169,6 +178,14 @@ export default function App() {
           <Route path="/accountant/receipts" element={<RoleRoute roles={['accountant']}><AccountantReceipts /></RoleRoute>} />
           <Route path="/accountant/debtors" element={<RoleRoute roles={['accountant']}><AccountantDebtors /></RoleRoute>} />
           <Route path="/accountant/profile" element={<RoleRoute roles={['accountant']}><ProfilePage /></RoleRoute>} />
+
+          <Route path="/examiner" element={<RoleRoute roles={['examiner']}><ExaminerHome /></RoleRoute>} />
+          <Route path="/examiner/exams" element={<RoleRoute roles={['examiner']}><ExaminerExams /></RoleRoute>} />
+          <Route path="/examiner/grading" element={<RoleRoute roles={['examiner']}><ExaminerGrading /></RoleRoute>} />
+          <Route path="/examiner/subjects" element={<RoleRoute roles={['examiner']}><ExaminerSubjects /></RoleRoute>} />
+          <Route path="/examiner/classes" element={<RoleRoute roles={['examiner']}><ExaminerClasses /></RoleRoute>} />
+          <Route path="/examiner/students" element={<RoleRoute roles={['examiner']}><ExaminerStudents /></RoleRoute>} />
+          <Route path="/examiner/profile" element={<RoleRoute roles={['examiner']}><ProfilePage /></RoleRoute>} />
 
           <Route path="/superadmin" element={<RoleRoute roles={['super_admin']}><SuperAdminHome /></RoleRoute>} />
           <Route path="/superadmin/schools" element={<RoleRoute roles={['super_admin']}><SuperAdminSchools /></RoleRoute>} />

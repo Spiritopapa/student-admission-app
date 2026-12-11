@@ -9,6 +9,7 @@ import {
   Briefcase,
   Calculator,
   School,
+  ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { Logo } from '../../components/Logo';
@@ -19,6 +20,7 @@ import {
   SubAdminForm,
   TeacherForm,
   AccountantForm,
+  ExaminerForm,
   SuperAdminForm,
 } from './registerForms';
 
@@ -29,6 +31,7 @@ const ROLE_TABS = [
   { value: 'sub_admin', label: 'Sub Admin', icon: Briefcase, hint: 'School staff' },
   { value: 'teacher', label: 'Teacher', icon: UserRound, hint: 'Teaching staff' },
   { value: 'accountant', label: 'Accountant', icon: Calculator, hint: 'Finance staff' },
+  { value: 'examiner', label: 'Examiner', icon: ClipboardList, hint: 'Examination staff' },
   { value: 'super_admin', label: 'Super Admin', icon: ShieldCheck, hint: 'Platform owner' },
 ];
 
@@ -104,6 +107,7 @@ export default function Register() {
           {active === 'sub_admin' ? <SubAdminForm /> : null}
           {active === 'teacher' ? <TeacherForm /> : null}
           {active === 'accountant' ? <AccountantForm /> : null}
+          {active === 'examiner' ? <ExaminerForm /> : null}
           {active === 'super_admin' ? <SuperAdminForm /> : null}
         </motion.div>
       </AnimatePresence>

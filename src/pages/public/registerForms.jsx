@@ -164,6 +164,7 @@ function RegistrationIdForm({ roleLabel, register, idPlaceholder, helper }) {
   const { busy, error, success, submit } = useRegisterState(register);
   const [form, setForm] = useState({ regId: '', password: '', phone: '' });
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const article = /^[aeiou]/i.test(roleLabel) ? 'an' : 'a';
 
   if (success) {
     return (
@@ -175,7 +176,7 @@ function RegistrationIdForm({ roleLabel, register, idPlaceholder, helper }) {
   }
 
   return (
-    <FormShell title={`Register as a ${roleLabel}`} subtitle={helper}>
+    <FormShell title={`Register as ${article} ${roleLabel}`} subtitle={helper}>
       {error ? <Alert tone="error" className="mb-4">{error}</Alert> : null}
       <form
         onSubmit={(e) => {
@@ -227,6 +228,18 @@ export function AccountantForm() {
       register={registerAccountant}
       idPlaceholder="e.g. ACC-SIN-0001"
       helper="Use the Accountant ID provided by your Sub Administrator."
+    />
+  );
+}
+
+export function ExaminerForm() {
+  const { registerExaminer } = useAuth();
+  return (
+    <RegistrationIdForm
+      roleLabel="Examiner"
+      register={registerExaminer}
+      idPlaceholder="e.g. EXM-A1B2C3D4"
+      helper="Use the Examiner ID provided by your School Administrator."
     />
   );
 }

@@ -52,6 +52,7 @@ export const NAV_BY_ROLE = {
     { path: '/admin/subjects', label: 'Subjects', icon: FileText },
     { path: '/admin/teachers', label: 'Teachers', icon: User },
     { path: '/admin/accountants', label: 'Accountants', icon: Wallet },
+    { path: '/admin/examiners', label: 'Examiners', icon: ClipboardList },
     { path: '/admin/payslips', label: 'Payslips', icon: CreditCard },
     { path: '/admin/announcements', label: 'Announcements', icon: Megaphone },
     { path: '/admin/attendance', label: 'Attendance', icon: CalendarCheck },
@@ -84,6 +85,15 @@ export const NAV_BY_ROLE = {
     { path: '/accountant/debtors', label: 'Debtors', icon: AlertTriangle },
     { path: '/accountant/profile', label: 'My Profile', icon: User },
   ],
+  examiner: [
+    { path: '/examiner', label: 'Overview', icon: LayoutDashboard },
+    { path: '/examiner/exams', label: 'Examinations', icon: Award },
+    { path: '/examiner/grading', label: 'Grading', icon: FileCheck2 },
+    { path: '/examiner/subjects', label: 'Subjects', icon: FileText },
+    { path: '/examiner/classes', label: 'Classes', icon: BookOpen },
+    { path: '/examiner/students', label: 'Students', icon: Users },
+    { path: '/examiner/profile', label: 'My Profile', icon: User },
+  ],
   super_admin: [
     { path: '/superadmin', label: 'Overview', icon: LayoutDashboard },
     { path: '/superadmin/schools', label: 'Schools', icon: School },
@@ -100,6 +110,7 @@ export const DASHBOARD_META = {
   '/admin': { title: 'Admin Dashboard', icon: LayoutDashboard },
   '/teacher': { title: 'Teacher Dashboard', icon: LayoutDashboard },
   '/accountant': { title: 'Accountant Dashboard', icon: LayoutDashboard },
+  '/examiner': { title: 'Examiner Dashboard', icon: LayoutDashboard },
   '/superadmin': { title: 'Super Admin Dashboard', icon: Building2 },
 };
 
@@ -109,6 +120,7 @@ export function roleBasePath(role) {
   if (role === 'parent') return '/parent';
   if (role === 'teacher') return '/teacher';
   if (role === 'accountant') return '/accountant';
+  if (role === 'examiner') return '/examiner';
   if (role === 'super_admin') return '/superadmin';
   // Unknown/missing role: never fall through to a privileged area (or a redirect
   // loop). Send the user back to the login screen instead.
