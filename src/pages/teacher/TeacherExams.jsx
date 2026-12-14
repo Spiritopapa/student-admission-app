@@ -260,7 +260,7 @@ useEffect(() => {
       try {
         const { data: students, error: studentsError } = await supabase
           .from('applications')
-          .select('student_id, first_name, middle_name, last_name, class_applying, gender, date_of_birth, interest, attitude, conduct, student_photo_url')
+          .select('student_id, first_name, middle_name, last_name, class_applying, gender, date_of_birth, student_photo_url')
           .eq('school_id', teacher.school_id)
           .eq('class_applying', className)
           .eq('status', 'admitted')
