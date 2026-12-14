@@ -127,7 +127,17 @@ export async function sendPlainSms({ schoolId, studentId = null, receiptNumber =
     });
     return { ok: success, error: success ? null : (data?.error || data?.message || 'Gateway error') };
   } catch (err) {
-    return { ok: false, error: err.message };
+    const error = err.message || 'SMS gateway request failed';
+    await logSms({
+      schoolId,
+      studentId,
+      receiptNumber,
+      recipient: normalized,
+      message,
+      success: false,
+      error,
+    });
+    return { ok: false, error };
   }
 }
 
