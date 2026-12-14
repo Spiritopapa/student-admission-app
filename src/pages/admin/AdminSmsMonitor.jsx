@@ -19,6 +19,7 @@ export default function AdminSmsMonitor() {
   const [smsEnabled, setSmsEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [recipientError, setRecipientError] = useState('');
+  const [composeOpen, setComposeOpen] = useState(false);
   const [tab, setTab] = useState('all'); // all | sent | failed
   const [query, setQuery] = useState('');
   const [detail, setDetail] = useState(null);
@@ -231,10 +232,16 @@ export default function AdminSmsMonitor() {
         subtitle="Audit trail of every SMS sent through the school gateway."
         icon={MessageSquare}
         actions={
-          <Button variant="secondary" onClick={load}>
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            Refresh
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => setComposeOpen(true)}>
+              <Users className="h-4 w-4" aria-hidden="true" />
+              Send general message
+            </Button>
+            <Button variant="secondary" onClick={load}>
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Refresh
+            </Button>
+          </div>
         }
       />
 
@@ -246,22 +253,19 @@ export default function AdminSmsMonitor() {
         <Badge tone="blue">{stats.sentToday} sent today</Badge>
       </div>
 
-      <Card className="mb-6 overflow-hidden">
-        <div className="border-b border-slate-100 bg-gradient-to-r from-brand-50/80 to-white px-5 py-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-100 text-brand-700">
-                <Users className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <div>
-                <h2 className="text-sm font-bold text-slate-800">Send a general message</h2>
-                <p className="text-xs text-slate-500">Choose admitted students by class and message their parent or guardian.</p>
-              </div>
-            </div>
-            <Badge tone="blue">{selectedRecipients.length} selected</Badge>
-          </div>
-        </div>
-        <div className="space-y-4 p-5">
+      <Modal
+        open={composeOpen}
+        onClose={() => {
+          if (!sendBusy) setComposeOpen(false);
+        }}
+        title="Send a general message"
+        size="lg"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-500">
+            Choose admitted students by class and message their parent or guardian.
+            <span className="ml-2"><Badge tone="blue">{selectedRecipients.length} selected</Badge></span>
+          </p>
           {!smsEnabled ? (
             <Alert tone="warning">SMS sending is disabled for this school.</Alert>
           ) : null}
@@ -377,7 +381,7 @@ export default function AdminSmsMonitor() {
             </Button>
           </div>
         </div>
-      </Card>
+      </Modal>
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="flex gap-1 rounded-xl bg-slate-100 p-1">

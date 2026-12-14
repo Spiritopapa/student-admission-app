@@ -143,6 +143,9 @@ export default function AdminExams() {
   const [reportDetailsStudent, setReportDetailsStudent] = useState(null);
   const [reportDetailsForm, setReportDetailsForm] = useState({ conduct: '', attitude: '', interest: '', attendance_days_present: '' });
   const [savingReportDetails, setSavingReportDetails] = useState(false);
+  const [reportDetailsBatchOpen, setReportDetailsBatchOpen] = useState(false);
+  const [reportDetailsBatch, setReportDetailsBatch] = useState({});
+  const [reportDetailsBatchQuery, setReportDetailsBatchQuery] = useState('');
   const [attendanceDaysInput, setAttendanceDaysInput] = useState('');
   const [savingAttendanceDays, setSavingAttendanceDays] = useState(false);
   const [grades, setGrades] = useState([]);
@@ -625,7 +628,7 @@ export default function AdminExams() {
     try {
       const students = await fetchAllPages((from, to) => retryTimedOutRequest(() => supabase
         .from('applications')
-        .select('id, student_id, first_name, middle_name, last_name, student_photo_url')
+        .select('id, student_id, first_name, middle_name, last_name, student_photo_url, class_applying')
         .eq('school_id', schoolId)
         .eq('class_applying', workspaceClass)
         .eq('status', 'admitted')
@@ -1457,6 +1460,89 @@ export default function AdminExams() {
     }
   };
 
+  const openReportDetailsBatch = () => {
+    setReportDetailsBatch(
+      Object.fromEntries(
+        marksData.map((row) => [
+          row.student.student_id,
+          {
+            conduct: row.reportDetails?.conduct || '',
+            attitude: row.reportDetails?.attitude || '',
+            interest: row.reportDetails?.interest || '',
+            attendance_days_present: row.reportDetails?.attendance_days_present ?? '',
+          },
+        ])
+      )
+    );
+    setReportDetailsBatchQuery('');
+    setReportDetailsBatchOpen(true);
+  };
+
+  const saveReportDetailsBatch = async () => {
+    if (
+      !workspace?.id ||
+      !workspaceClass ||
+      !marksData.length ||
+      marksData.some((row) => row.student.class_applying !== workspaceClass)
+    ) return;
+    const records = [];
+    const detailsByStudentId = {};
+
+    for (const row of marksData) {
+      const studentId = row.student.student_id;
+      const form = reportDetailsBatch[studentId] || {};
+      const rawDays = String(form.attendance_days_present ?? '').trim();
+      const daysPresent = rawDays === '' ? null : Number(rawDays);
+      if (
+        daysPresent !== null &&
+        (!Number.isInteger(daysPresent) || daysPresent < 0 ||
+          (workspace.total_attendance_days != null && daysPresent > workspace.total_attendance_days))
+      ) {
+        const studentName = buildStudentName(row.student.first_name, row.student.middle_name, row.student.last_name);
+        toast.error(
+          'Invalid attendance days',
+          workspace.total_attendance_days == null
+            ? `${studentName}: enter a whole number of days present.`
+            : `${studentName}: days present must be from 0 to ${workspace.total_attendance_days}.`
+        );
+        return;
+      }
+
+      const reportDetails = {
+        conduct: form.conduct || null,
+        attitude: form.attitude || null,
+        interest: form.interest || null,
+        attendance_days_present: daysPresent,
+      };
+      detailsByStudentId[studentId] = reportDetails;
+      records.push({ exam_id: workspace.id, student_id: studentId, ...reportDetails });
+    }
+
+    setSavingReportDetails(true);
+    try {
+      const batchSize = 100;
+      for (let index = 0; index < records.length; index += batchSize) {
+        const { error } = await retryTimedOutRequest(() => supabase
+          .from('exam_student_details')
+          .upsert(records.slice(index, index + batchSize), { onConflict: 'exam_id,student_id' }));
+        if (error) throw new Error(error.message);
+      }
+
+      const nextMarksData = marksDataRef.current.map((row) => ({
+        ...row,
+        reportDetails: detailsByStudentId[row.student.student_id] || row.reportDetails,
+      }));
+      marksDataRef.current = nextMarksData;
+      setMarksData(nextMarksData);
+      toast.success('Class report details saved', `Saved details for ${records.length} students in ${workspaceClass}.`);
+      setReportDetailsBatchOpen(false);
+    } catch (err) {
+      toast.error('Could not save class report details', err.message);
+    } finally {
+      setSavingReportDetails(false);
+    }
+  };
+
   const saveTotalAttendanceDays = async () => {
     if (!workspace?.id) return;
     const rawDays = attendanceDaysInput.trim();
@@ -1590,6 +1676,13 @@ export default function AdminExams() {
           return name.includes(q) || row.student.student_id.toLowerCase().includes(q);
         })
       : marksData;
+    const batchQuery = reportDetailsBatchQuery.trim().toLowerCase();
+    const reportDetailsBatchRows = batchQuery
+      ? marksData.filter((row) => {
+          const name = buildStudentName(row.student.first_name, row.student.middle_name, row.student.last_name).toLowerCase();
+          return name.includes(batchQuery) || row.student.student_id.toLowerCase().includes(batchQuery);
+        })
+      : marksData;
     const rowIndexByStudentId = new Map(marksData.map((row, index) => [row.student.student_id, index]));
     const colSubjects = visibleSubjectsForWorkspace();
     const displayValid = !displaySubject || colSubjects.some((s) => s.subject === displaySubject);
@@ -1721,7 +1814,7 @@ export default function AdminExams() {
             Save total days
           </Button>
           <p className="text-xs text-slate-500">
-            Enter each student’s days present with the pencil beside their name. Leave this blank to use recorded attendance.
+            Enter days present in Class report details or use the pencil for an individual student. Leave blank to use recorded attendance.
           </p>
         </div>
 
@@ -1751,6 +1844,19 @@ export default function AdminExams() {
             </div>
             <p className="mt-1 text-xs text-slate-400">Select a class to open its scoresheet.</p>
           </div>
+          <Button
+            variant="secondary"
+            onClick={openReportDetailsBatch}
+            disabled={
+              !workspaceClass ||
+              !marksData.length ||
+              !resultsLoaded ||
+              marksData.some((row) => row.student.class_applying !== workspaceClass)
+            }
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            Class report details
+          </Button>
           <div className="w-full sm:flex-1">
             <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Subject assignments</p>
             <p className="mt-1 text-xs text-slate-400">
@@ -1797,7 +1903,7 @@ export default function AdminExams() {
             {marksQuery ? <Badge tone="blue">Showing {visibleRows.length} of {marksData.length}</Badge> : null}
             <p className="text-xs text-slate-400">
               <span className="font-mono">Enter</span> moves to the next score field · totals and grades update live · scores auto-save after a pause · saved scores refresh every 5 seconds
-              <span className="block">Use the pencil beside a student to enter attendance days and edit report-card details.</span>
+              <span className="block">Use Class report details to edit the whole class, or the pencil beside a student for individual report-card details.</span>
             </p>
           </div>
 
@@ -2044,6 +2150,119 @@ export default function AdminExams() {
         ) : (
           <EmptyState icon={ClipboardEdit} title="Pick a class" message="Select a class to open its scoresheet." />
         )}
+      <Modal
+        open={reportDetailsBatchOpen}
+        onClose={() => {
+          if (!savingReportDetails) setReportDetailsBatchOpen(false);
+        }}
+        title={`Class report details — ${workspaceClass}`}
+        size="xl"
+        footer={
+          <div className="flex w-full items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">
+              Saving applies to all {marksData.length} students in {workspaceClass}.
+            </p>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setReportDetailsBatchOpen(false)} disabled={savingReportDetails}>
+                Cancel
+              </Button>
+              <Button onClick={saveReportDetailsBatch} loading={savingReportDetails}>
+                <Save className="h-4 w-4" aria-hidden="true" />
+                Save class details
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <p className="max-w-2xl text-sm text-slate-500">
+              Enter conduct, attitude, interest, and days present for every student in the selected class. Changes are saved for this exam.
+            </p>
+            <div className="w-full sm:max-w-xs">
+              <SearchInput
+                value={reportDetailsBatchQuery}
+                onChange={setReportDetailsBatchQuery}
+                placeholder="Find a student by name or ID..."
+              />
+            </div>
+          </div>
+          <div className="max-h-[58vh] overflow-auto rounded-xl border border-slate-200">
+            <table className="w-full min-w-[1050px] border-collapse text-sm">
+              <thead className="sticky top-0 z-10 bg-slate-50">
+                <tr className="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="sticky left-0 z-20 min-w-56 bg-slate-50 px-3 py-3">Student</th>
+                  <th className="min-w-44 px-3 py-3">Conduct</th>
+                  <th className="min-w-44 px-3 py-3">Attitude</th>
+                  <th className="min-w-44 px-3 py-3">Interest</th>
+                  <th className="min-w-36 px-3 py-3">
+                    Days present{workspace.total_attendance_days == null ? '' : ` / ${workspace.total_attendance_days}`}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {reportDetailsBatchRows.map((row) => {
+                  const studentId = row.student.student_id;
+                  const form = reportDetailsBatch[studentId] || {};
+                  const studentName = buildStudentName(row.student.first_name, row.student.middle_name, row.student.last_name);
+                  const updateField = (field, value) => {
+                    setReportDetailsBatch((current) => ({
+                      ...current,
+                      [studentId]: { ...(current[studentId] || {}), [field]: value },
+                    }));
+                  };
+                  return (
+                    <tr key={studentId} className="hover:bg-slate-50/70">
+                      <td className="sticky left-0 z-[1] bg-white px-3 py-2.5">
+                        <p className="font-semibold text-slate-800">{studentName}</p>
+                        <p className="font-mono text-xs text-slate-400">{studentId}</p>
+                      </td>
+                      {[
+                        ['conduct', REPORT_CONDUCT_OPTIONS],
+                        ['attitude', REPORT_ATTITUDE_OPTIONS],
+                        ['interest', REPORT_INTEREST_OPTIONS],
+                      ].map(([field, options]) => (
+                        <td key={field} className="px-3 py-2">
+                          <select
+                            className="input h-9 w-full px-2 py-1 text-xs"
+                            value={form[field] || ''}
+                            onChange={(event) => updateField(field, event.target.value)}
+                            disabled={savingReportDetails}
+                            aria-label={`${field} for ${studentName}`}
+                          >
+                            <option value="">Not selected</option>
+                            {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                          </select>
+                        </td>
+                      ))}
+                      <td className="px-3 py-2">
+                        <input
+                          className="input h-9 w-full px-2 py-1 text-xs"
+                          type="number"
+                          min="0"
+                          max={workspace.total_attendance_days ?? undefined}
+                          step="1"
+                          value={form.attendance_days_present ?? ''}
+                          onChange={(event) => updateField('attendance_days_present', event.target.value)}
+                          disabled={savingReportDetails}
+                          aria-label={`Days present for ${studentName}`}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!reportDetailsBatchRows.length ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500">
+                      No students match this search.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </Modal>
       <Modal
         open={!!reportDetailsStudent}
         onClose={() => setReportDetailsStudent(null)}
