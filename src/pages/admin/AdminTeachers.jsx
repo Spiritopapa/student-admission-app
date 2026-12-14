@@ -42,6 +42,7 @@ export default function AdminTeachers() {
   const toast = useToast();
   const [rows, setRows] = useState([]);
   const [assignMap, setAssignMap] = useState({}); // teacher_id -> [{ class_name, subject_name }]
+  const [classTeacherAssignments, setClassTeacherAssignments] = useState([]);
   const [classes, setClasses] = useState([]); // [{ id, name }]
   const [classSubjectMap, setClassSubjectMap] = useState({}); // class_name -> [subject, ...]
   const [subjects, setSubjects] = useState([]); // global subject names
@@ -62,6 +63,9 @@ export default function AdminTeachers() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [activityTarget, setActivityTarget] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [classTeacherTarget, setClassTeacherTarget] = useState(null);
+  const [classTeacherSelection, setClassTeacherSelection] = useState([]);
+  const [classTeacherSaving, setClassTeacherSaving] = useState(false);
   const [passwordTarget, setPasswordTarget] = useState(null);
   const [password, setPassword] = useState('');
   const [passwordBusy, setPasswordBusy] = useState(false);
@@ -77,10 +81,13 @@ export default function AdminTeachers() {
       supabase.from('subjects').select('name').eq('school_id', schoolId),
       supabase.from('class_subjects').select('class_name, subject_name').eq('school_id', schoolId),
       supabase.from('teacher_classes_subjects').select('teacher_id, class_name, subject_name').eq('school_id', schoolId),
+      supabase.from('class_teacher_assignments').select('teacher_id, class_name').eq('school_id', schoolId),
     ])
-      .then(([{ data }, { data: classRows }, { data: subjectRows }, { data: csRows }, { data: assignRows }]) => {
+      .then(([{ data }, { data: classRows }, { data: subjectRows }, { data: csRows }, { data: assignRows }, classTeacherResult]) => {
+        if (classTeacherResult.error) throw new Error(classTeacherResult.error.message);
         setRows(data || []);
         setClasses(classRows || []);
+        setClassTeacherAssignments(classTeacherResult.data || []);
         setSubjects([...new Set((subjectRows || []).map((s) => s.name).filter(Boolean))].sort());
         const csMap = {};
         (csRows || []).forEach((r) => {
@@ -133,6 +140,10 @@ const stats = useMemo(() => {
     });
     return [...set].sort();
   }, [classes, rows, assignMap]);
+  const classTeacherByName = useMemo(
+    () => Object.fromEntries(classTeacherAssignments.map((assignment) => [assignment.class_name, assignment.teacher_id])),
+    [classTeacherAssignments]
+  );
 
   const teacherClassesOf = (t) => {
     const names = (assignMap[t.id] || []).map((a) => a.class_name).filter(Boolean);
@@ -289,6 +300,13 @@ const stats = useMemo(() => {
         if (!teacherId) throw new Error('Teacher record was not created.');
       }
       await saveAssignments(teacherId, form.subjectsByClass);
+      if (!isTeaching && classTeacherAssignments.some((assignment) => assignment.teacher_id === teacherId)) {
+        const { error: classTeacherError } = await supabase.rpc('set_teacher_class_teacher_assignments', {
+          p_teacher_id: teacherId,
+          p_class_names: [],
+        });
+        if (classTeacherError) throw new Error(classTeacherError.message);
+      }
       toast.success(editing ? 'Teacher updated' : 'Teacher added', `${fullName}${editing ? '' : ` (${regId})`}.`);
       logActivityForCurrentUser(`${editing ? 'Updated' : 'Added'} teacher ${fullName}`, {
         entityType: 'teacher',
@@ -368,6 +386,40 @@ const openAdd = async () => {
     else {
       toast.success('Transport collector flag updated', teacher.full_name);
       load();
+    }
+  };
+
+  const openClassTeacherAssignments = (teacher) => {
+    setClassTeacherTarget(teacher);
+    setClassTeacherSelection(
+      classTeacherAssignments
+        .filter((assignment) => (
+          assignment.teacher_id === teacher.id &&
+          classes.some((classRow) => classRow.name === assignment.class_name)
+        ))
+        .map((assignment) => assignment.class_name)
+    );
+  };
+
+  const saveClassTeacherAssignments = async () => {
+    if (!classTeacherTarget || classTeacherSaving) return;
+    setClassTeacherSaving(true);
+    try {
+      const { error } = await supabase.rpc('set_teacher_class_teacher_assignments', {
+        p_teacher_id: classTeacherTarget.id,
+        p_class_names: classTeacherSelection,
+      });
+      if (error) throw new Error(error.message);
+      toast.success(
+        'Class teacher assignments saved',
+        `${classTeacherTarget.full_name} is assigned to ${classTeacherSelection.length} class(es).`
+      );
+      setClassTeacherTarget(null);
+      load();
+    } catch (err) {
+      toast.error('Could not save class teacher assignments', err.message);
+    } finally {
+      setClassTeacherSaving(false);
     }
   };
 
@@ -658,6 +710,14 @@ return (
                 {teacher.user_id ? <Badge tone="blue">Registered</Badge> : <Badge tone="slate">Not registered</Badge>}
                 {teacher.is_approved ? <Badge tone="green">Approved</Badge> : <Badge tone="amber">Pending approval</Badge>}
                 {teacher.is_transport_collector ? <Badge tone="blue">Transport collector</Badge> : null}
+                {classTeacherAssignments.some((assignment) => assignment.teacher_id === teacher.id) ? (
+                  <Badge tone="teal">
+                    Class teacher: {classTeacherAssignments
+                      .filter((assignment) => assignment.teacher_id === teacher.id)
+                      .map((assignment) => assignment.class_name)
+                      .join(', ')}
+                  </Badge>
+                ) : null}
               </div>
 
               <div className="mt-3 flex flex-wrap gap-1.5">
@@ -699,6 +759,25 @@ return (
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   Edit
                 </Button>
+                {teacher.staff_type !== 'non_teaching' || classTeacherAssignments.some((assignment) => assignment.teacher_id === teacher.id) ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => openClassTeacherAssignments(teacher)}
+                    disabled={
+                      (!teacher.user_id || teacher.is_active === false || teacher.staff_type === 'non_teaching') &&
+                      !classTeacherAssignments.some((assignment) => assignment.teacher_id === teacher.id)
+                    }
+                    title={
+                      !teacher.user_id
+                        ? 'Register the teacher before assigning new classes. Existing assignments can be removed.'
+                        : undefined
+                    }
+                  >
+                    <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    Class teacher
+                  </Button>
+                ) : null}
                 <Button size="sm" variant="secondary" onClick={() => { setError(''); setPassword(''); setPasswordTarget(teacher); }}>
                   <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                   Password
@@ -842,6 +921,77 @@ return (
           </div>
         )}
       </Modal>
+<Modal
+  open={!!classTeacherTarget}
+  onClose={() => {
+    if (!classTeacherSaving) setClassTeacherTarget(null);
+  }}
+  title={`Class teacher assignment${classTeacherTarget ? ` — ${classTeacherTarget.full_name}` : ''}`}
+  size="md"
+  footer={
+    <div className="flex w-full gap-2">
+      <Button
+        variant="secondary"
+        onClick={() => setClassTeacherTarget(null)}
+        disabled={classTeacherSaving}
+        className="flex-1"
+      >
+        Cancel
+      </Button>
+      <Button onClick={saveClassTeacherAssignments} loading={classTeacherSaving} className="flex-1">
+        Save assignments
+      </Button>
+    </div>
+  }
+>
+  <p className="mb-3 text-sm text-slate-500">
+    Select classes this teacher is responsible for. Each class can have only one class teacher. To assign a class to a different teacher, first remove it from its current teacher.
+  </p>
+  <div className="space-y-2">
+    {classes.map((classRow) => {
+      const assignedTeacherId = classTeacherByName[classRow.name];
+      const assignedToOther = assignedTeacherId && assignedTeacherId !== classTeacherTarget?.id;
+      const assignedTeacher = rows.find((teacher) => teacher.id === assignedTeacherId);
+      const targetCanReceiveAssignments = Boolean(
+        classTeacherTarget?.user_id &&
+        classTeacherTarget?.is_active !== false &&
+        classTeacherTarget?.staff_type !== 'non_teaching'
+      );
+      const currentlyAssigned = classTeacherSelection.includes(classRow.name);
+      return (
+        <label
+          key={classRow.id}
+          className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm ${
+            assignedToOther ? 'border-slate-100 bg-slate-50 text-slate-400' : 'border-slate-200'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={currentlyAssigned}
+              disabled={
+                classTeacherSaving ||
+                !!assignedToOther ||
+                (!targetCanReceiveAssignments && !currentlyAssigned)
+              }
+              onChange={(event) => {
+                setClassTeacherSelection((current) => event.target.checked
+                  ? [...current, classRow.name]
+                  : current.filter((name) => name !== classRow.name));
+              }}
+              className="h-4 w-4 rounded border-slate-300 text-brand-600"
+            />
+            <span className="font-medium">{classRow.name}</span>
+          </span>
+          {assignedToOther ? (
+            <span className="text-xs">Assigned to {assignedTeacher?.full_name || 'another teacher'}</span>
+          ) : null}
+        </label>
+      );
+    })}
+    {!classes.length ? <p className="text-sm text-slate-400">Create classes before assigning class teachers.</p> : null}
+  </div>
+</Modal>
 <Modal
         open={!!viewing}
         onClose={() => setViewing(null)}

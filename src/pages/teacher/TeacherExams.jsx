@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Save, RefreshCw, Printer, ClipboardEdit } from 'lucide-react';
+import { Award, Save, RefreshCw, Printer, ClipboardEdit, Eye } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader, Card, Button, Select, Spinner, EmptyState, Badge, SearchInput } from '../../components/ui';
 import { Alert, Modal } from '../../components/ui-extras';
@@ -8,7 +8,9 @@ import { fetchTeacherClassSet } from '../../lib/queries';
 import { buildStudentName } from '../../lib/format';
 import { fetchGradingScale, gradeForScale, gradeTone } from '../../lib/gradingScale';
 import { REPORT_ATTITUDE_OPTIONS, REPORT_CONDUCT_OPTIONS, REPORT_INTEREST_OPTIONS } from '../../lib/examReportDetails';
-import { openPrintWindow, escapeHtml } from '../../lib/print';
+import { openPrintWindow, openPrintFullDocument, escapeHtml } from '../../lib/print';
+import { buildReportCardsHTML } from '../../lib/examReports';
+import { isMobileShell } from '../../lib/mobileHost';
 import { parseExamScore } from '../../lib/examScores';
 import { photoUrl } from '../../lib/storage';
 
@@ -36,6 +38,7 @@ export default function TeacherExams() {
   const { user } = useAuth();
   const [teacher, setTeacher] = useState(null);
   const [classes, setClasses] = useState([]);
+  const [classTeacherClasses, setClassTeacherClasses] = useState([]);
   const [subjectByClass, setSubjectByClass] = useState({});
   const [exams, setExams] = useState([]);
   const [ready, setReady] = useState(false);
@@ -57,6 +60,9 @@ export default function TeacherExams() {
   const [reportDetailsSearch, setReportDetailsSearch] = useState('');
   const [reportDetailsSaving, setReportDetailsSaving] = useState(false);
   const [reportDetailsSaveError, setReportDetailsSaveError] = useState('');
+  const [reportCardsPreviewOpen, setReportCardsPreviewOpen] = useState(false);
+  const [reportCardsPreviewHtml, setReportCardsPreviewHtml] = useState('');
+  const [reportCardsPreviewLoading, setReportCardsPreviewLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [scale, setScale] = useState(null); // effective grading scale for the chosen class
   const [dirty, setDirty] = useState(false);
@@ -67,8 +73,10 @@ export default function TeacherExams() {
   const scoreVersionRef = useRef(0);
   const rowsRef = useRef(rows);
   const dirtyRef = useRef(dirty);
+  const reportCardsContextRef = useRef({ examId, className });
   rowsRef.current = rows;
   dirtyRef.current = dirty;
+  reportCardsContextRef.current = { examId, className };
 
   // Class-aware grading scale: class override -> school-wide -> system defaults.
   useEffect(() => {
@@ -98,16 +106,21 @@ export default function TeacherExams() {
         setTeacher(t || null);
         if (!t) return;
         const classNames = await fetchTeacherClassSet(t.id, t.class_taught);
-        setClasses(classNames);
         const [
           { data: asigns, error: assignmentsError },
           { data: examsData, error: examsError },
+          { data: classTeacherAssignments, error: classTeacherError },
         ] = await Promise.all([
           supabase.from('teacher_classes_subjects').select('class_name, subject_name').eq('teacher_id', t.id),
           supabase.from('exams').select('*').eq('school_id', t.school_id).eq('is_active', true).order('created_at', { ascending: false }),
+          supabase.from('class_teacher_assignments').select('class_name').eq('teacher_id', t.id).eq('school_id', t.school_id),
         ]);
         if (assignmentsError) throw new Error(assignmentsError.message);
         if (examsError) throw new Error(examsError.message);
+        if (classTeacherError) throw new Error(classTeacherError.message);
+        const classTeacherNames = (classTeacherAssignments || []).map((assignment) => assignment.class_name);
+        setClassTeacherClasses(classTeacherNames);
+        setClasses([...new Set([...classNames, ...classTeacherNames])]);
         const sbc = {};
         (asigns || []).forEach((a) => {
           if (!a.class_name || !a.subject_name) return;
@@ -247,7 +260,7 @@ useEffect(() => {
       try {
         const { data: students, error: studentsError } = await supabase
           .from('applications')
-          .select('student_id, first_name, middle_name, last_name, class_applying')
+          .select('student_id, first_name, middle_name, last_name, class_applying, gender, date_of_birth, interest, attitude, conduct, student_photo_url')
           .eq('school_id', teacher.school_id)
           .eq('class_applying', className)
           .eq('status', 'admitted')
@@ -352,6 +365,12 @@ useEffect(() => {
   }, [examId, className, subject]);
 
   const selectedExamForDetails = exams.find((item) => item.id === examId);
+  const canEditClassReportDetails = Boolean(
+    teacher?.is_approved &&
+    teacher?.is_active !== false &&
+    teacher?.staff_type !== 'non_teaching' &&
+    classTeacherClasses.includes(className)
+  );
   const visibleReportDetailsRows = useMemo(() => {
     const query = reportDetailsSearch.trim().toLowerCase();
     if (!query) return reportDetailsRows;
@@ -370,6 +389,48 @@ useEffect(() => {
     setReportDetailsSaveError('');
     setReportDetailsOpen(true);
   };
+
+  const previewClassReportCards = async () => {
+    if (!canEditClassReportDetails || !selectedExamForDetails || !reportDetailsRows.length || reportCardsPreviewLoading) return;
+    const previewContext = { examId, className };
+    setReportCardsPreviewLoading(true);
+    setNotice('');
+    try {
+      const docs = await buildReportCardsHTML({
+        exam: selectedExamForDetails,
+        schoolId: teacher.school_id,
+        students: reportDetailsRows.map(({ student }) => student),
+        className,
+      });
+      if (
+        reportCardsContextRef.current.examId !== previewContext.examId ||
+        reportCardsContextRef.current.className !== previewContext.className
+      ) return;
+      if (!docs.length) throw new Error('No report cards could be generated for this class.');
+      setReportCardsPreviewHtml(docs.join('<div style="page-break-after:always;"></div>'));
+      setReportCardsPreviewOpen(true);
+    } catch (err) {
+      setNotice(`Could not preview class report cards: ${err.message}`);
+    } finally {
+      setReportCardsPreviewLoading(false);
+    }
+  };
+
+  const printClassReportCards = () => {
+    if (!reportCardsPreviewHtml) return;
+    const printWindow = openPrintFullDocument(
+      `Report Cards — ${className}`,
+      reportCardsPreviewHtml
+    );
+    if (!printWindow && !isMobileShell()) {
+      setNotice('Could not open the print window. Allow pop-ups and try again.');
+    }
+  };
+
+  useEffect(() => {
+    setReportCardsPreviewHtml('');
+    setReportCardsPreviewOpen(false);
+  }, [examId, className]);
 
   const saveClassReportDetails = async () => {
     if (!examId || !className || !reportDetailsRows.length || reportDetailsSaving) return;
@@ -703,17 +764,32 @@ return (
           {examId && className ? (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-slate-500">
-                Enter report-card details for students in your assigned class.
+                {canEditClassReportDetails
+                  ? 'You are the class teacher and can edit report details and preview the full class report cards.'
+                  : 'View report details for your assigned class. Only its designated class teacher can edit them.'}
               </p>
-              <Button
-                variant="secondary"
-                onClick={openClassReportDetails}
-                loading={reportDetailsLoading}
-                disabled={reportDetailsLoading || !reportDetailsRows.length}
-              >
-                <ClipboardEdit className="h-4 w-4" aria-hidden="true" />
-                Class report details
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  onClick={openClassReportDetails}
+                  loading={reportDetailsLoading}
+                  disabled={reportDetailsLoading || !reportDetailsRows.length}
+                >
+                  <ClipboardEdit className="h-4 w-4" aria-hidden="true" />
+                  {canEditClassReportDetails ? 'Class report details' : 'View report details'}
+                </Button>
+                {canEditClassReportDetails ? (
+                  <Button
+                    variant="secondary"
+                    onClick={previewClassReportCards}
+                    loading={reportCardsPreviewLoading}
+                    disabled={reportDetailsLoading || !reportDetailsRows.length}
+                  >
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                    Preview class report cards
+                  </Button>
+                ) : null}
+              </div>
             </div>
           ) : null}
           {reportDetailsError ? (
@@ -722,7 +798,7 @@ return (
             </Alert>
           ) : null}
 
-          {examId && className && subjectOptions.length === 0 ? (
+          {examId && className && subjectOptions.length === 0 && !canEditClassReportDetails ? (
             <Alert tone="warning" className="mb-4">
               No exam subjects match the subjects you teach in {className} for this exam. Contact the administrator to
               add the subject to the exam, or to assign the subject to you for this class.
@@ -861,16 +937,20 @@ return (
         footer={
           <div className="flex w-full flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-slate-500">
-              Saving applies to all {reportDetailsRows.length} students in your assigned class.
+              {canEditClassReportDetails
+                ? `Saving applies to all ${reportDetailsRows.length} students in your assigned class.`
+                : 'Read-only view. Only the designated class teacher can save report details.'}
             </p>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => setReportDetailsOpen(false)} disabled={reportDetailsSaving}>
-                Cancel
+                Close
               </Button>
-              <Button onClick={saveClassReportDetails} loading={reportDetailsSaving} disabled={!reportDetailsRows.length}>
-                <Save className="h-4 w-4" aria-hidden="true" />
-                Save class details
-              </Button>
+              {canEditClassReportDetails ? (
+                <Button onClick={saveClassReportDetails} loading={reportDetailsSaving} disabled={!reportDetailsRows.length}>
+                  <Save className="h-4 w-4" aria-hidden="true" />
+                  Save class details
+                </Button>
+              ) : null}
             </div>
           </div>
         }
@@ -937,7 +1017,7 @@ return (
                             className="input h-9 w-full px-2 py-1 text-xs"
                             value={form[field] || ''}
                             onChange={(event) => updateField(field, event.target.value)}
-                            disabled={reportDetailsSaving}
+                            disabled={reportDetailsSaving || !canEditClassReportDetails}
                             aria-label={`${field} for ${studentName}`}
                           >
                             <option value="">Not selected</option>
@@ -954,7 +1034,7 @@ return (
                           step="1"
                           value={form.attendance_days_present ?? ''}
                           onChange={(event) => updateField('attendance_days_present', event.target.value)}
-                          disabled={reportDetailsSaving}
+                          disabled={reportDetailsSaving || !canEditClassReportDetails}
                           aria-label={`Days present for ${studentName}`}
                         />
                       </td>
@@ -972,6 +1052,36 @@ return (
             </table>
           </div>
         </div>
+      </Modal>
+      <Modal
+        open={reportCardsPreviewOpen}
+        onClose={() => setReportCardsPreviewOpen(false)}
+        title={`Class report cards — ${className}`}
+        size="xl"
+        footer={
+          <div className="flex w-full justify-end gap-2">
+            <Button variant="secondary" onClick={() => setReportCardsPreviewOpen(false)}>
+              Close
+            </Button>
+            <Button onClick={printClassReportCards} disabled={!reportCardsPreviewHtml}>
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              Print all
+            </Button>
+          </div>
+        }
+      >
+        <p className="mb-3 text-sm text-slate-500">
+          Previewing {reportDetailsRows.length} report cards for {className}, including all subjects in {selectedExamForDetails?.name}.
+        </p>
+        {reportCardsPreviewHtml ? (
+          <div className="overflow-hidden rounded-xl border border-slate-200">
+            <iframe
+              title={`All ${className} report cards`}
+              srcDoc={reportCardsPreviewHtml}
+              className="h-[70vh] w-full bg-white"
+            />
+          </div>
+        ) : null}
       </Modal>
     </div>
   );
