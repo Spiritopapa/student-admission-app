@@ -368,10 +368,55 @@ export default function AdminExams() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schoolId]);
+  const refreshWorkspaceReportDetails = async () => {
+    const activeExamId = workspace?.id;
+    const activeClass = workspaceClass;
+    const studentIds = marksDataRef.current
+      .filter((row) => row.student.class_applying === activeClass)
+      .map((row) => row.student.student_id)
+      .filter(Boolean);
+    if (!activeExamId || !activeClass || !studentIds.length) return;
+
+    try {
+      const details = await fetchRowsForStudentIds(studentIds, (studentIdChunk, from, to) => retryTimedOutRequest(() => supabase
+        .from('exam_student_details')
+        .select('student_id, conduct, attitude, interest, attendance_days_present')
+        .eq('exam_id', activeExamId)
+        .in('student_id', studentIdChunk)
+        .order('student_id')
+        .range(from, to)));
+      if (workspace?.id !== activeExamId || workspaceClass !== activeClass) return;
+
+      const detailMap = new Map(details.map((row) => [row.student_id, row]));
+      const nextMarksData = marksDataRef.current.map((row) => {
+        const detail = detailMap.get(row.student.student_id);
+        return {
+          ...row,
+          reportDetails: {
+            conduct: detail?.conduct || '',
+            attitude: detail?.attitude || '',
+            interest: detail?.interest || '',
+            attendance_days_present: detail?.attendance_days_present == null
+              ? ''
+              : String(detail.attendance_days_present),
+          },
+        };
+      });
+      marksDataRef.current = nextMarksData;
+      setMarksData(nextMarksData);
+    } catch (err) {
+      toast.error('Could not refresh class report details', err.message);
+    }
+  };
   // A saved score emits a realtime event. Do not reload the exam list while
   // its score sheet is open; that refresh was the source of repeated timeout
   // notifications during normal data entry.
   useDashboardRealtimeRefresh('adminExams', () => load(), Boolean(schoolId && !workspace));
+  useDashboardRealtimeRefresh(
+    'adminExamDetails',
+    () => refreshWorkspaceReportDetails(),
+    Boolean(schoolId && workspace && workspaceClass)
+  );
 
   const set = (key) => (e) => setExamForm((f) => ({ ...f, [key]: e.target.value }));
 

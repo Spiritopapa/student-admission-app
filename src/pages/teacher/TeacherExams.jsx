@@ -56,6 +56,7 @@ export default function TeacherExams() {
   const [reportDetailsDraft, setReportDetailsDraft] = useState({});
   const [reportDetailsSearch, setReportDetailsSearch] = useState('');
   const [reportDetailsSaving, setReportDetailsSaving] = useState(false);
+  const [reportDetailsSaveError, setReportDetailsSaveError] = useState('');
   const [notice, setNotice] = useState('');
   const [scale, setScale] = useState(null); // effective grading scale for the chosen class
   const [dirty, setDirty] = useState(false);
@@ -366,6 +367,7 @@ useEffect(() => {
       { ...reportDetails },
     ])));
     setReportDetailsSearch('');
+    setReportDetailsSaveError('');
     setReportDetailsOpen(true);
   };
 
@@ -386,9 +388,11 @@ useEffect(() => {
           (totalAttendanceDays != null && daysPresent > totalAttendanceDays))
       ) {
         const studentName = buildStudentName(student.first_name, student.middle_name, student.last_name);
-        setNotice(totalAttendanceDays == null
+        const message = totalAttendanceDays == null
           ? `Enter a whole number of attendance days for ${studentName}.`
-          : `Enter attendance days for ${studentName} from 0 to ${totalAttendanceDays}.`);
+          : `Enter attendance days for ${studentName} from 0 to ${totalAttendanceDays}.`;
+        setReportDetailsSaveError(message);
+        setNotice(message);
         return;
       }
 
@@ -422,9 +426,11 @@ useEffect(() => {
         ...row,
         reportDetails: detailsByStudentId[row.student.student_id] || row.reportDetails,
       })));
+      setReportDetailsSaveError('');
       setNotice(`Saved report-card details for ${records.length} students in ${className}.`);
       setReportDetailsOpen(false);
     } catch (err) {
+      setReportDetailsSaveError(err.message);
       setNotice(`Could not save report-card details: ${err.message}`);
     } finally {
       setReportDetailsSaving(false);
@@ -884,6 +890,11 @@ return (
               />
             </div>
           </div>
+          {reportDetailsSaveError ? (
+            <Alert tone="error" title="Could not save class report details">
+              {reportDetailsSaveError}
+            </Alert>
+          ) : null}
           <div className="max-h-[58vh] overflow-auto rounded-xl border border-slate-200">
             <table className="w-full min-w-[1050px] border-collapse text-sm">
               <thead className="sticky top-0 z-10 bg-slate-50">
@@ -904,6 +915,7 @@ return (
                   const form = reportDetailsDraft[student.student_id] || reportDetails;
                   const studentName = buildStudentName(student.first_name, student.middle_name, student.last_name);
                   const updateField = (field, value) => {
+                    setReportDetailsSaveError('');
                     setReportDetailsDraft((current) => ({
                       ...current,
                       [student.student_id]: { ...(current[student.student_id] || reportDetails), [field]: value },

@@ -29,6 +29,7 @@ const DASHBOARD_TABLES = {
   accountant: ['receipts', 'payment_transactions'],
   superadmin: ['schools', 'school_applications', 'applications', 'teachers'],
   adminExams: ['exam_results', 'exams', 'exam_subjects'],
+  adminExamDetails: ['exam_student_details'],
 };
 
 export function useDashboardRealtimeRefresh(dashboard, onChange, enabled = true) {
