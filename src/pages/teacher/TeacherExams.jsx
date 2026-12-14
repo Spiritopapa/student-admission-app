@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Save, RefreshCw, Printer } from 'lucide-react';
+import { Award, Save, RefreshCw, Printer, ClipboardEdit } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { PageHeader, Card, Button, Select, Spinner, EmptyState, Badge } from '../../components/ui';
-import { Alert } from '../../components/ui-extras';
+import { Alert, Modal } from '../../components/ui-extras';
 import { supabase } from '../../lib/supabase';
 import { fetchTeacherClassSet } from '../../lib/queries';
 import { buildStudentName } from '../../lib/format';
 import { fetchGradingScale, gradeForScale, gradeTone } from '../../lib/gradingScale';
+import { REPORT_ATTITUDE_OPTIONS, REPORT_CONDUCT_OPTIONS, REPORT_INTEREST_OPTIONS } from '../../lib/examReportDetails';
 import { openPrintWindow, escapeHtml } from '../../lib/print';
 import { parseExamScore } from '../../lib/examScores';
 import { photoUrl } from '../../lib/storage';
@@ -47,6 +48,13 @@ export default function TeacherExams() {
   const [rows, setRows] = useState([]); // { student, classScore, examScoreInput }
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [reportDetailsRows, setReportDetailsRows] = useState([]);
+  const [reportDetailsLoading, setReportDetailsLoading] = useState(false);
+  const [reportDetailsError, setReportDetailsError] = useState('');
+  const [reportDetailsOpen, setReportDetailsOpen] = useState(false);
+  const [reportDetailsDraft, setReportDetailsDraft] = useState({});
+  const [reportDetailsSearch, setReportDetailsSearch] = useState('');
+  const [reportDetailsSaving, setReportDetailsSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [scale, setScale] = useState(null); // effective grading scale for the chosen class
   const [dirty, setDirty] = useState(false);
@@ -221,6 +229,75 @@ useEffect(() => {
     };
   }, [examId, className, subject, teacher]);
 
+  useEffect(() => {
+    if (!examId || !className || !teacher) {
+      setReportDetailsRows([]);
+      setReportDetailsError('');
+      setReportDetailsLoading(false);
+      return;
+    }
+
+    let active = true;
+    setReportDetailsRows([]);
+    setReportDetailsError('');
+    setReportDetailsLoading(true);
+    (async () => {
+      try {
+        const { data: students, error: studentsError } = await supabase
+          .from('applications')
+          .select('student_id, first_name, middle_name, last_name, class_applying')
+          .eq('school_id', teacher.school_id)
+          .eq('class_applying', className)
+          .eq('status', 'admitted')
+          .order('last_name');
+        if (studentsError) throw new Error(studentsError.message);
+
+        const seen = new Set();
+        const uniqueStudents = (students || []).filter((student) => {
+          if (seen.has(student.student_id)) return false;
+          seen.add(student.student_id);
+          return true;
+        });
+        const studentIds = uniqueStudents.map((student) => student.student_id);
+        let detailRows = [];
+        if (studentIds.length) {
+          const { data, error } = await supabase
+            .from('exam_student_details')
+            .select('student_id, conduct, attitude, interest, attendance_days_present')
+            .eq('exam_id', examId)
+            .in('student_id', studentIds);
+          if (error) throw new Error(error.message);
+          detailRows = data || [];
+        }
+        if (!active) return;
+
+        const detailsByStudentId = new Map(detailRows.map((row) => [row.student_id, row]));
+        setReportDetailsRows(uniqueStudents.map((student) => {
+          const details = detailsByStudentId.get(student.student_id);
+          return {
+            student,
+            reportDetails: {
+              conduct: details?.conduct || '',
+              attitude: details?.attitude || '',
+              interest: details?.interest || '',
+              attendance_days_present: details?.attendance_days_present == null
+                ? ''
+                : String(details.attendance_days_present),
+            },
+          };
+        }));
+      } catch (err) {
+        if (active) setReportDetailsError(err.message);
+      } finally {
+        if (active) setReportDetailsLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [examId, className, teacher]);
+
   const setRow = (index, field, value) => {
     const nextRows = rowsRef.current.map((row, i) =>
       i === index ? { ...row, [field]: value } : row
@@ -258,6 +335,86 @@ useEffect(() => {
   };
 
   const enteredCount = useMemo(() => rows.filter((r) => r.classScore !== '' || r.examScoreInput !== '').length, [rows]);
+  const selectedExamForDetails = exams.find((item) => item.id === examId);
+  const visibleReportDetailsRows = useMemo(() => {
+    const query = reportDetailsSearch.trim().toLowerCase();
+    if (!query) return reportDetailsRows;
+    return reportDetailsRows.filter(({ student }) => (
+      buildStudentName(student.first_name, student.middle_name, student.last_name).toLowerCase().includes(query) ||
+      (student.student_id || '').toLowerCase().includes(query)
+    ));
+  }, [reportDetailsRows, reportDetailsSearch]);
+
+  const openClassReportDetails = () => {
+    setReportDetailsDraft(Object.fromEntries(reportDetailsRows.map(({ student, reportDetails }) => [
+      student.student_id,
+      { ...reportDetails },
+    ])));
+    setReportDetailsSearch('');
+    setReportDetailsOpen(true);
+  };
+
+  const saveClassReportDetails = async () => {
+    if (!examId || !className || !reportDetailsRows.length || reportDetailsSaving) return;
+    const exam = exams.find((item) => item.id === examId);
+    const totalAttendanceDays = exam?.total_attendance_days ?? null;
+    const records = [];
+    const detailsByStudentId = {};
+
+    for (const { student } of reportDetailsRows) {
+      const form = reportDetailsDraft[student.student_id] || {};
+      const rawDays = String(form.attendance_days_present ?? '').trim();
+      const daysPresent = rawDays === '' ? null : Number(rawDays);
+      if (
+        daysPresent !== null &&
+        (!Number.isInteger(daysPresent) || daysPresent < 0 ||
+          (totalAttendanceDays != null && daysPresent > totalAttendanceDays))
+      ) {
+        const studentName = buildStudentName(student.first_name, student.middle_name, student.last_name);
+        setNotice(totalAttendanceDays == null
+          ? `Enter a whole number of attendance days for ${studentName}.`
+          : `Enter attendance days for ${studentName} from 0 to ${totalAttendanceDays}.`);
+        return;
+      }
+
+      const details = {
+        conduct: form.conduct || null,
+        attitude: form.attitude || null,
+        interest: form.interest || null,
+        attendance_days_present: daysPresent,
+      };
+      detailsByStudentId[student.student_id] = {
+        conduct: details.conduct || '',
+        attitude: details.attitude || '',
+        interest: details.interest || '',
+        attendance_days_present: rawDays,
+      };
+      records.push({ exam_id: examId, student_id: student.student_id, ...details });
+    }
+
+    setReportDetailsSaving(true);
+    setNotice('');
+    try {
+      const batchSize = 100;
+      for (let index = 0; index < records.length; index += batchSize) {
+        const { error } = await supabase
+          .from('exam_student_details')
+          .upsert(records.slice(index, index + batchSize), { onConflict: 'exam_id,student_id' });
+        if (error) throw new Error(error.message);
+      }
+
+      setReportDetailsRows((current) => current.map((row) => ({
+        ...row,
+        reportDetails: detailsByStudentId[row.student.student_id] || row.reportDetails,
+      })));
+      setNotice(`Saved report-card details for ${records.length} students in ${className}.`);
+      setReportDetailsOpen(false);
+    } catch (err) {
+      setNotice(`Could not save report-card details: ${err.message}`);
+    } finally {
+      setReportDetailsSaving(false);
+    }
+  };
 
   const save = async (snapshot = null, { automatic = false } = {}) => {
     const saveSnapshot = snapshot || {
@@ -522,6 +679,28 @@ return (
             </Select>
           </div>
 
+          {examId && className ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-slate-500">
+                Enter report-card details for students in your assigned class.
+              </p>
+              <Button
+                variant="secondary"
+                onClick={openClassReportDetails}
+                loading={reportDetailsLoading}
+                disabled={reportDetailsLoading || !reportDetailsRows.length}
+              >
+                <ClipboardEdit className="h-4 w-4" aria-hidden="true" />
+                Class report details
+              </Button>
+            </div>
+          ) : null}
+          {reportDetailsError ? (
+            <Alert tone="error" className="mb-4">
+              Could not load class report details: {reportDetailsError}
+            </Alert>
+          ) : null}
+
           {examId && className && subjectOptions.length === 0 ? (
             <Alert tone="warning" className="mb-4">
               No exam subjects match the subjects you teach in {className} for this exam. Contact the administrator to
@@ -630,6 +809,122 @@ return (
           ) : null}
         </>
       )}
+      <Modal
+        open={reportDetailsOpen}
+        onClose={() => {
+          if (!reportDetailsSaving) setReportDetailsOpen(false);
+        }}
+        title={`Class report details — ${className}`}
+        size="xl"
+        footer={
+          <div className="flex w-full flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-slate-500">
+              Saving applies to all {reportDetailsRows.length} students in your assigned class.
+            </p>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => setReportDetailsOpen(false)} disabled={reportDetailsSaving}>
+                Cancel
+              </Button>
+              <Button onClick={saveClassReportDetails} loading={reportDetailsSaving} disabled={!reportDetailsRows.length}>
+                <Save className="h-4 w-4" aria-hidden="true" />
+                Save class details
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <p className="max-w-2xl text-sm text-slate-500">
+              Select conduct, attitude, and interest, then enter each student’s attendance days for this exam.
+            </p>
+            <div className="w-full sm:max-w-xs">
+              <label className="label">Search your class</label>
+              <input
+                className="input"
+                value={reportDetailsSearch}
+                onChange={(event) => setReportDetailsSearch(event.target.value)}
+                placeholder="Student name or ID..."
+              />
+            </div>
+          </div>
+          <div className="max-h-[58vh] overflow-auto rounded-xl border border-slate-200">
+            <table className="w-full min-w-[1050px] border-collapse text-sm">
+              <thead className="sticky top-0 z-10 bg-slate-50">
+                <tr className="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <th className="sticky left-0 z-20 min-w-56 bg-slate-50 px-3 py-3">Student</th>
+                  <th className="min-w-44 px-3 py-3">Conduct</th>
+                  <th className="min-w-44 px-3 py-3">Attitude</th>
+                  <th className="min-w-44 px-3 py-3">Interest</th>
+                  <th className="min-w-36 px-3 py-3">
+                    Days present{selectedExamForDetails?.total_attendance_days == null
+                      ? ''
+                      : ` / ${selectedExamForDetails.total_attendance_days}`}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visibleReportDetailsRows.map(({ student, reportDetails }) => {
+                  const form = reportDetailsDraft[student.student_id] || reportDetails;
+                  const studentName = buildStudentName(student.first_name, student.middle_name, student.last_name);
+                  const updateField = (field, value) => {
+                    setReportDetailsDraft((current) => ({
+                      ...current,
+                      [student.student_id]: { ...(current[student.student_id] || reportDetails), [field]: value },
+                    }));
+                  };
+                  return (
+                    <tr key={student.student_id} className="hover:bg-slate-50/70">
+                      <td className="sticky left-0 z-[1] bg-white px-3 py-2.5">
+                        <p className="font-semibold text-slate-800">{studentName}</p>
+                        <p className="font-mono text-xs text-slate-400">{student.student_id}</p>
+                      </td>
+                      {[
+                        ['conduct', REPORT_CONDUCT_OPTIONS],
+                        ['attitude', REPORT_ATTITUDE_OPTIONS],
+                        ['interest', REPORT_INTEREST_OPTIONS],
+                      ].map(([field, options]) => (
+                        <td key={field} className="px-3 py-2">
+                          <select
+                            className="input h-9 w-full px-2 py-1 text-xs"
+                            value={form[field] || ''}
+                            onChange={(event) => updateField(field, event.target.value)}
+                            disabled={reportDetailsSaving}
+                            aria-label={`${field} for ${studentName}`}
+                          >
+                            <option value="">Not selected</option>
+                            {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                          </select>
+                        </td>
+                      ))}
+                      <td className="px-3 py-2">
+                        <input
+                          className="input h-9 w-full px-2 py-1 text-xs"
+                          type="number"
+                          min="0"
+                          max={selectedExamForDetails?.total_attendance_days ?? undefined}
+                          step="1"
+                          value={form.attendance_days_present ?? ''}
+                          onChange={(event) => updateField('attendance_days_present', event.target.value)}
+                          disabled={reportDetailsSaving}
+                          aria-label={`Days present for ${studentName}`}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!visibleReportDetailsRows.length ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500">
+                      No students match this search.
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

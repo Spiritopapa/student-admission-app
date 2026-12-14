@@ -12,6 +12,7 @@ import { buildStudentName, formatDate, termLabel } from '../../lib/format';
 import { TERMS, TERM_LABELS, currentAcademicYear, academicYearList } from '../../lib/constants';
 import { buildCSV, parseCSV } from '../../lib/csv';
 import { buildReportCardHTML, buildReportCardsHTML, buildTranscriptHTML, computeExamRankings, esc, ordinal } from '../../lib/examReports';
+import { REPORT_ATTITUDE_OPTIONS, REPORT_CONDUCT_OPTIONS, REPORT_INTEREST_OPTIONS } from '../../lib/examReportDetails';
 import { GRADE_CLASSES, resolveScale, gradeForScale } from '../../lib/gradingScale';
 import { openPrintFullDocument } from '../../lib/print';
 import { isMobileShell } from '../../lib/mobileHost';
@@ -70,42 +71,6 @@ async function fetchRowsForStudentIds(studentIds, queryPage) {
   }
   return rows;
 }
-
-const REPORT_CONDUCT_OPTIONS = [
-  ['respectful', 'Respectful'],
-  ['humble', 'Humble'],
-  ['calm', 'Calm'],
-  ['helpful', 'Helpful'],
-  ['stubbornness', 'Stubbornness'],
-  ['truancy', 'Truancy'],
-];
-const REPORT_ATTITUDE_OPTIONS = [
-  ['hard-working', 'Hard-working'],
-  ['enthusiastic', 'Enthusiastic'],
-  ['dependable', 'Dependable'],
-  ['not serious', 'Not serious'],
-  ['lazy', 'Lazy'],
-  ['active', 'Active'],
-  ['respectful', 'Respectful'],
-  ['calm', 'Calm'],
-  ['obedient', 'Obedient'],
-  ['pay attention', 'Pay attention'],
-  ['dull', 'Dull'],
-  ['truant', 'Truant'],
-  ['not active', 'Not active'],
-];
-const REPORT_INTEREST_OPTIONS = [
-  ['sports', 'Sports'],
-  ['music', 'Music'],
-  ['reading', 'Reading'],
-  ['art', 'Art'],
-  ['public speaking', 'Public speaking'],
-  ['mathematics', 'Mathematics'],
-  ['singing', 'Singing'],
-  ['writing', 'Writing'],
-  ['athletics', 'Athletics'],
-  ['science', 'Science'],
-];
 
 function examStatus(exam, meta) {
   const today = new Date().toISOString().slice(0, 10);
