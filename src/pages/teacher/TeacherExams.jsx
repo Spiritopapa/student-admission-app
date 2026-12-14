@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, Save, RefreshCw, Printer, ClipboardEdit } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { PageHeader, Card, Button, Select, Spinner, EmptyState, Badge } from '../../components/ui';
+import { PageHeader, Card, Button, Select, Spinner, EmptyState, Badge, SearchInput } from '../../components/ui';
 import { Alert, Modal } from '../../components/ui-extras';
 import { supabase } from '../../lib/supabase';
 import { fetchTeacherClassSet } from '../../lib/queries';
@@ -44,6 +44,7 @@ export default function TeacherExams() {
   const [className, setClassName] = useState('');
   const [subject, setSubject] = useState('');
   const [subjectOptions, setSubjectOptions] = useState([]);
+  const [scoreSearch, setScoreSearch] = useState('');
 
   const [rows, setRows] = useState([]); // { student, classScore, examScoreInput }
   const [loading, setLoading] = useState(false);
@@ -335,6 +336,20 @@ useEffect(() => {
   };
 
   const enteredCount = useMemo(() => rows.filter((r) => r.classScore !== '' || r.examScoreInput !== '').length, [rows]);
+  const visibleScoreRows = useMemo(() => {
+    const query = scoreSearch.trim().toLowerCase();
+    return rows.reduce((matches, row, index) => {
+      const name = buildStudentName(row.student.first_name, row.student.middle_name, row.student.last_name).toLowerCase();
+      const studentId = (row.student.student_id || '').toLowerCase();
+      if (!query || name.includes(query) || studentId.includes(query)) matches.push({ row, index });
+      return matches;
+    }, []);
+  }, [rows, scoreSearch]);
+
+  useEffect(() => {
+    setScoreSearch('');
+  }, [examId, className, subject]);
+
   const selectedExamForDetails = exams.find((item) => item.id === examId);
   const visibleReportDetailsRows = useMemo(() => {
     const query = reportDetailsSearch.trim().toLowerCase();
@@ -715,11 +730,20 @@ return (
           ) : null}
 {loading ? (
             <Spinner label="Loading students..." />
-          ) : rows.length ? (
+          ) : rows.length && visibleScoreRows.length ? (
+            <>
+            <div className="mb-3 max-w-sm">
+              <SearchInput
+                value={scoreSearch}
+                onChange={setScoreSearch}
+                placeholder="Search students by name or ID..."
+              />
+            </div>
             <Card className="overflow-hidden p-0">
               <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-sm">
                 <Badge tone="blue">{className}</Badge>
                 <Badge tone="teal">{subject}</Badge>
+                {scoreSearch.trim() ? <Badge tone="slate">Showing {visibleScoreRows.length} of {rows.length}</Badge> : null}
                 <span className="text-xs text-slate-500">
                   {enteredCount} of {rows.length} student(s) have scores · total = class score (max 50) + exam score ÷ 2 (max 50)
                 </span>
@@ -728,7 +752,7 @@ return (
                 </span>
               </div>
               <div className="divide-y divide-slate-100 md:hidden">
-                {rows.map((r, i) => {
+                {visibleScoreRows.map(({ row: r, index: i }) => {
                   const t = totalsOf(r);
                   return (
                     <section key={r.student.student_id} className="space-y-3 p-4">
@@ -772,7 +796,7 @@ return (
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r, i) => {
+                  {visibleScoreRows.map(({ row: r, index: i }) => {
                     const t = totalsOf(r);
                     return (
                       <tr key={r.student.student_id} className="border-b border-slate-100 text-sm">
@@ -804,6 +828,18 @@ return (
                 </tbody>
               </table>
             </Card>
+            </>
+          ) : rows.length && scoreSearch.trim() ? (
+            <>
+              <div className="mb-3 max-w-sm">
+                <SearchInput
+                  value={scoreSearch}
+                  onChange={setScoreSearch}
+                  placeholder="Search students by name or ID..."
+                />
+              </div>
+              <EmptyState icon={Award} title="No students match your search" message="Try another student name or ID." />
+            </>
           ) : examId && className && subject ? (
             <EmptyState icon={Award} title="No students" message="There are no students admitted in this class yet." />
           ) : null}
