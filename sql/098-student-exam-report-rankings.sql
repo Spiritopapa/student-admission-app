@@ -51,17 +51,17 @@ AS $$
     SELECT
       student_id,
       subject,
-      ROW_NUMBER() OVER (
+      DENSE_RANK() OVER (
         PARTITION BY subject
-        ORDER BY marks DESC, student_id ASC
+        ORDER BY marks DESC
       ) AS subject_rank
     FROM scoped_results
   ),
   overall_rankings AS (
     SELECT
       student_id,
-      ROW_NUMBER() OVER (
-        ORDER BY AVG(marks) DESC, student_id ASC
+      DENSE_RANK() OVER (
+        ORDER BY SUM(marks) DESC
       ) AS overall_position
     FROM scoped_results
     GROUP BY student_id

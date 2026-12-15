@@ -11,7 +11,7 @@ import { supabase } from '../../lib/supabase';
 import { buildStudentName, formatDate, termLabel } from '../../lib/format';
 import { TERMS, TERM_LABELS, currentAcademicYear, academicYearList } from '../../lib/constants';
 import { buildCSV, parseCSV } from '../../lib/csv';
-import { buildReportCardHTML, buildReportCardsHTML, buildTranscriptHTML, computeExamRankings, esc, ordinal } from '../../lib/examReports';
+import { buildReportCardHTML, buildReportCardsHTML, buildTranscriptHTML, computeExamRankings, denseRankMap, esc, ordinal } from '../../lib/examReports';
 import { REPORT_ATTITUDE_OPTIONS, REPORT_CONDUCT_OPTIONS, REPORT_INTEREST_OPTIONS } from '../../lib/examReportDetails';
 import { GRADE_CLASSES, resolveScale, gradeForScale } from '../../lib/gradingScale';
 import { openPrintFullDocument } from '../../lib/print';
@@ -1278,8 +1278,10 @@ export default function AdminExams() {
           b.average - a.average ||
           a.row.student.student_id.localeCompare(b.row.student.student_id)
       );
-    const rankByStudentId = new Map(
-      rankedRows.map((entry, index) => [entry.row.student.student_id, index + 1])
+    const rankByStudentId = denseRankMap(
+      rankedRows,
+      (entry) => entry.row.student.student_id,
+      (entry) => entry.average
     );
     const orderedReportRows = isSingleSubjectSheet
       ? reportRows
@@ -1717,7 +1719,11 @@ export default function AdminExams() {
       })
       .filter((row) => row.average != null)
       .sort((a, b) => b.average - a.average || a.studentId.localeCompare(b.studentId));
-    const overallRankByStudentId = new Map(overallScores.map((row, index) => [row.studentId, index + 1]));
+    const overallRankByStudentId = denseRankMap(
+      overallScores,
+      (row) => row.studentId,
+      (row) => row.average
+    );
     const filledCells = marksData.reduce((sum, row) => {
       let n = 0;
       colSubjects.forEach((sbj) => {

@@ -41,6 +41,27 @@ export function ordinal(n) {
   return `${num}th`;
 }
 
+export function denseRankMap(entries, getId, getScore) {
+  const ranked = (entries || [])
+    .filter((entry) => {
+      const score = getScore(entry);
+      return score != null && Number.isFinite(Number(score));
+    })
+    .sort((a, b) => Number(getScore(b)) - Number(getScore(a)) ||
+      String(getId(a)).localeCompare(String(getId(b))));
+
+  const ranks = new Map();
+  let rank = 0;
+  let previousScore;
+  ranked.forEach((entry) => {
+    const score = Number(getScore(entry));
+    if (rank === 0 || score !== previousScore) rank += 1;
+    ranks.set(String(getId(entry)), rank);
+    previousScore = score;
+  });
+  return ranks;
+}
+
 async function getSchoolIdentity(schoolId) {
   let schoolName = 'My School';
   let schoolLogoUrl = '';
@@ -86,21 +107,19 @@ async function getGradingScale(schoolId, className = '') {
 // Position (1-based) of a student among classmates by average marks in an exam.
 function computeClassPosition(allResults, classStudentIds, studentId, subjects = []) {
   const subjectKeys = new Set(subjects.map((subject) => String(subject).trim().toLowerCase()));
-  const avgs = {};
+  const totals = {};
   (allResults || []).forEach((r) => {
     if (!classStudentIds.has(r.student_id)) return;
     if (subjectKeys.size && !subjectKeys.has(String(r.subject).trim().toLowerCase())) return;
-    if (!avgs[r.student_id]) avgs[r.student_id] = { total: 0, count: 0 };
-    avgs[r.student_id].total += Number(r.marks_obtained) || 0;
-    avgs[r.student_id].count += 1;
+    if (!totals[r.student_id]) totals[r.student_id] = 0;
+    totals[r.student_id] += Number(r.marks_obtained) || 0;
   });
-  const sorted = Object.entries(avgs)
-    // Use the configured subject count as the denominator. Missing marks must
-    // not improve a student's average or class position.
-    .map(([sid, d]) => ({ sid, avg: subjectKeys.size ? d.total / subjectKeys.size : d.total / d.count }))
-    .sort((a, b) => b.avg - a.avg || a.sid.localeCompare(b.sid));
-  const idx = sorted.findIndex((s) => s.sid === studentId);
-  return idx >= 0 ? idx + 1 : null;
+  const ranks = denseRankMap(
+    Object.entries(totals).map(([sid, total]) => ({ sid, total })),
+    (entry) => entry.sid,
+    (entry) => entry.total
+  );
+  return ranks.get(String(studentId)) || null;
 }
 
 const DEFAULT_REPORT_DISPLAY_OPTIONS = {
@@ -246,10 +265,12 @@ function renderReportCardHTML({
       }
       const stats = subjectStats[String(sub).trim().toLowerCase()] || {};
       const sorted = Object.entries(stats).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-      let pos = null;
-      sorted.forEach(([sid], idx) => {
-        if (sid === app.student_id) pos = idx + 1;
-      });
+      const subjectRanks = denseRankMap(
+        sorted.map(([sid, marks]) => ({ sid, marks })),
+        (entry) => entry.sid,
+        (entry) => entry.marks
+      );
+      const pos = subjectRanks.get(String(app.student_id)) || null;
       const g = marks == null ? { grade: '-' } : gradeForScale(gradingScale || [], marks, sub);
       const perf = marks == null ? { text: '-' } : getPerformanceLevel(marks, g);
       return `<tr>
@@ -266,7 +287,7 @@ function renderReportCardHTML({
 
   const average = subjects.length ? total / subjects.length : 0;
   const avgGrade = gradeForScale(gradingScale || [], average, '');
-  const overallPosition = details?.overall_position || computeClassPosition(allResults, classIds, app.student_id, subjects);
+  const overallPosition = computeClassPosition(allResults, classIds, app.student_id, subjects) || details?.overall_position;
   const positionDisplay = overallPosition ? ordinal(overallPosition) : '-';
   const name = buildStudentName(app.first_name, app.middle_name, app.last_name);
   const remarks = details?.class_teacher_remarks || getTeacherRemarks(average, avgGrade);
@@ -761,11 +782,17 @@ export async function computeExamRankings({ examId, schoolId, classVal = '' }) {
   const overall = Object.keys(overallByClass)
     .sort()
     .map((cls) => {
-      const list = Object.values(overallByClass[cls]).sort((a, b) => b.total / b.count - a.total / a.count);
+      const list = Object.values(overallByClass[cls]);
+      const ranks = denseRankMap(
+        list,
+        (item) => item.student_id,
+        (item) => item.total
+      );
+      list.sort((a, b) => b.total - a.total || a.student_id.localeCompare(b.student_id));
       return {
         cls,
         rows: list.map((item, idx) => ({
-          position: idx + 1,
+          position: ranks.get(String(item.student_id)),
           student_id: item.student_id,
           name: item.name,
           avg: item.count ? Math.round(item.total / item.count) : 0,
@@ -787,11 +814,17 @@ export async function computeExamRankings({ examId, schoolId, classVal = '' }) {
   });
   const subjectRanks = subjects
     .map((sub) => {
-      const list = (bySubject[sub] || []).sort((a, b) => b.marks - a.marks);
+      const list = bySubject[sub] || [];
+      const ranks = denseRankMap(
+        list,
+        (item) => item.student_id,
+        (item) => item.marks
+      );
+      list.sort((a, b) => b.marks - a.marks || a.student_id.localeCompare(b.student_id));
       return {
         subject: sub,
         rows: list.map((item, idx) => ({
-          position: idx + 1,
+          position: ranks.get(String(item.student_id)),
           student_id: item.student_id,
           name: item.name,
           marks: item.marks,

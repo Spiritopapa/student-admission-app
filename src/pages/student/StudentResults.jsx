@@ -231,7 +231,7 @@ export default function StudentResults() {
         };
       });
     const average = reportSubjects.length ? total / reportSubjects.length : 0;
-    const overallPosition = details?.overall_position || positions[0]?.overall_position || null;
+    const overallPosition = positions[0]?.overall_position || details?.overall_position || null;
     const gradingKey = (scale?.rows || [])
       .filter((row) => !row.subject_name)
       .slice(0, 4)

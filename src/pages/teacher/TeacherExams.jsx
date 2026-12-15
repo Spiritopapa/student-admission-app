@@ -9,7 +9,7 @@ import { buildStudentName } from '../../lib/format';
 import { fetchGradingScale, gradeForScale, gradeTone } from '../../lib/gradingScale';
 import { REPORT_ATTITUDE_OPTIONS, REPORT_CONDUCT_OPTIONS, REPORT_INTEREST_OPTIONS } from '../../lib/examReportDetails';
 import { openPrintWindow, openPrintFullDocument, escapeHtml } from '../../lib/print';
-import { buildReportCardsHTML } from '../../lib/examReports';
+import { buildReportCardsHTML, denseRankMap } from '../../lib/examReports';
 import { isMobileShell } from '../../lib/mobileHost';
 import { parseExamScore } from '../../lib/examScores';
 import { photoUrl } from '../../lib/storage';
@@ -360,6 +360,15 @@ useEffect(() => {
     }, []);
   }, [rows, scoreSearch]);
 
+  const scoreRankByStudentId = useMemo(
+    () => denseRankMap(
+      rows,
+      (r) => r.student.student_id,
+      (r) => totalsOf(r).total
+    ),
+    [rows, subject, scale]
+  );
+
   useEffect(() => {
     setScoreSearch('');
   }, [examId, className, subject]);
@@ -671,9 +680,19 @@ useEffect(() => {
     if (!rows.length) return;
     const exam = exams.find((e) => e.id === examId);
     const body = rows
+      .slice()
+      .sort((a, b) => {
+        const rankA = scoreRankByStudentId.get(String(a.student.student_id)) || Number.MAX_SAFE_INTEGER;
+        const rankB = scoreRankByStudentId.get(String(b.student.student_id)) || Number.MAX_SAFE_INTEGER;
+        return rankA - rankB ||
+          buildStudentName(a.student.first_name, a.student.middle_name, a.student.last_name).localeCompare(
+            buildStudentName(b.student.first_name, b.student.middle_name, b.student.last_name)
+          );
+      })
       .map((r) => {
         const t = totalsOf(r);
         return `<tr>
+          <td>${esc(scoreRankByStudentId.get(String(r.student.student_id)) || '-')}</td>
           <td>${esc(r.student.student_id)}</td>
           <td>${esc(buildStudentName(r.student.first_name, r.student.middle_name, r.student.last_name))}</td>
           <td class="right">${t.cls != null ? t.cls.toFixed(0) : '&mdash;'}</td>
@@ -687,7 +706,7 @@ useEffect(() => {
       <h1>${esc(exam?.name || 'Exam')} — ${esc(subject)}</h1>
       <p>Class: ${esc(className)} · ${esc((exam?.academic_year || '') + ' ' + (exam?.term || ''))}</p>
       <table>
-        <thead><tr><th>ID</th><th>Student</th><th class="right">Class (50)</th><th class="right">Exam (100)</th><th class="right">Total</th><th>Grade</th></tr></thead>
+        <thead><tr><th>Rank</th><th>ID</th><th>Student</th><th class="right">Class (50)</th><th class="right">Exam (100)</th><th class="right">Total</th><th>Grade</th></tr></thead>
         <tbody>${body}</tbody>
       </table>
     `);
@@ -843,7 +862,9 @@ return (
                           <StudentPhoto student={r.student} />
                           <div className="min-w-0">
                             <p className="font-medium text-slate-800">{buildStudentName(r.student.first_name, r.student.middle_name, r.student.last_name)}</p>
-                            <p className="font-mono text-[11px] text-slate-400">#{i + 1} · {r.student.student_id}</p>
+                            <p className="font-mono text-[11px] text-slate-400">
+                              Rank {scoreRankByStudentId.get(String(r.student.student_id)) || '-'} · {r.student.student_id}
+                            </p>
                           </div>
                         </div>
                         {t.total != null ? <Badge tone={gradeTone(t.perf?.cls)}>{t.perf?.grade || '—'}</Badge> : <span className="text-sm text-slate-300">—</span>}
@@ -869,7 +890,7 @@ return (
               <table className="hidden w-full md:table">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs text-slate-500">
-                    <th className="px-3 py-2">No.</th>
+                    <th className="px-3 py-2">Rank</th>
                     <th className="px-3 py-2">Student</th>
                     <th className="px-3 py-2 text-right">Class score (0–50)</th>
                     <th className="px-3 py-2 text-right">Exam score (0–100)</th>
@@ -882,7 +903,7 @@ return (
                     const t = totalsOf(r);
                     return (
                       <tr key={r.student.student_id} className="border-b border-slate-100 text-sm">
-                        <td className="px-3 py-2 text-slate-400">{i + 1}</td>
+                        <td className="px-3 py-2 text-slate-400">{scoreRankByStudentId.get(String(r.student.student_id)) || '-'}</td>
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-3">
                             <StudentPhoto student={r.student} />
