@@ -43,6 +43,13 @@ export function ordinal(n) {
   return `${num}th`;
 }
 
+function classPositionLabel(position, classSize) {
+  const rank = ordinal(position);
+  const total = Number(classSize);
+  if (rank === '-' || !Number.isFinite(total) || total <= 0) return '-';
+  return `${rank} out of ${total}`;
+}
+
 export function competitionRankMap(entries, getId, getScore) {
   const ranked = (entries || [])
     .filter((entry) => {
@@ -280,7 +287,7 @@ function renderReportCardHTML({
         <td class="num">${r ? classScore.toFixed(0) : '-'}</td>
         <td class="num">${r ? examScore.toFixed(0) : '-'}</td>
         <td class="num tot">${marks != null ? marks.toFixed(0) : '-'}</td>
-        <td class="num">${pos ? ordinal(pos) : '-'}</td>
+        <td class="num">${esc(classPositionLabel(pos, classIds.size))}</td>
         <td class="num rc-grade">${esc(g.grade)}</td>
         <td class="rc-perf">${esc(perf.text)}</td>
       </tr>`;
@@ -290,7 +297,7 @@ function renderReportCardHTML({
   const average = subjects.length ? total / subjects.length : 0;
   const avgGrade = gradeForScale(gradingScale || [], average, '');
   const overallPosition = computeClassPosition(allResults, classIds, app.student_id, subjects) || details?.overall_position;
-  const positionDisplay = overallPosition ? ordinal(overallPosition) : '-';
+  const positionDisplay = classPositionLabel(overallPosition, classIds.size);
   const name = buildStudentName(app.first_name, app.middle_name, app.last_name);
   const remarks = details?.class_teacher_remarks || getTeacherRemarks(average, avgGrade);
   const headRemarks = details?.head_teacher_remarks || getHeadTeacherRemarks(average, avgGrade);
@@ -461,6 +468,7 @@ export async function buildReportCardsHTML({ exam, schoolId, students, className
       .from('applications')
       .select('student_id, class_applying')
       .eq('school_id', schoolId)
+      .eq('status', 'admitted')
       .in('class_applying', classNames),
     supabase.from('grading_systems').select('*').eq('school_id', schoolId),
     getSchoolIdentity(schoolId),
