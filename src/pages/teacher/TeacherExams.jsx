@@ -9,7 +9,7 @@ import { buildStudentName } from '../../lib/format';
 import { fetchGradingScale, gradeForScale, gradeTone } from '../../lib/gradingScale';
 import { REPORT_ATTITUDE_OPTIONS, REPORT_CONDUCT_OPTIONS, REPORT_INTEREST_OPTIONS } from '../../lib/examReportDetails';
 import { openPrintWindow, openPrintFullDocument, escapeHtml } from '../../lib/print';
-import { buildReportCardsHTML, denseRankMap } from '../../lib/examReports';
+import { buildReportCardsHTML, competitionRankMap } from '../../lib/examReports';
 import { isMobileShell } from '../../lib/mobileHost';
 import { parseExamScore } from '../../lib/examScores';
 import { photoUrl } from '../../lib/storage';
@@ -361,7 +361,7 @@ useEffect(() => {
   }, [rows, scoreSearch]);
 
   const scoreRankByStudentId = useMemo(
-    () => denseRankMap(
+    () => competitionRankMap(
       rows,
       (r) => r.student.student_id,
       (r) => totalsOf(r).total

@@ -41,7 +41,7 @@ export function ordinal(n) {
   return `${num}th`;
 }
 
-export function denseRankMap(entries, getId, getScore) {
+export function competitionRankMap(entries, getId, getScore) {
   const ranked = (entries || [])
     .filter((entry) => {
       const score = getScore(entry);
@@ -53,9 +53,9 @@ export function denseRankMap(entries, getId, getScore) {
   const ranks = new Map();
   let rank = 0;
   let previousScore;
-  ranked.forEach((entry) => {
+  ranked.forEach((entry, index) => {
     const score = Number(getScore(entry));
-    if (rank === 0 || score !== previousScore) rank += 1;
+    if (rank === 0 || score !== previousScore) rank = index + 1;
     ranks.set(String(getId(entry)), rank);
     previousScore = score;
   });
@@ -114,7 +114,7 @@ function computeClassPosition(allResults, classStudentIds, studentId, subjects =
     if (!totals[r.student_id]) totals[r.student_id] = 0;
     totals[r.student_id] += Number(r.marks_obtained) || 0;
   });
-  const ranks = denseRankMap(
+  const ranks = competitionRankMap(
     Object.entries(totals).map(([sid, total]) => ({ sid, total })),
     (entry) => entry.sid,
     (entry) => entry.total
@@ -265,7 +265,7 @@ function renderReportCardHTML({
       }
       const stats = subjectStats[String(sub).trim().toLowerCase()] || {};
       const sorted = Object.entries(stats).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-      const subjectRanks = denseRankMap(
+      const subjectRanks = competitionRankMap(
         sorted.map(([sid, marks]) => ({ sid, marks })),
         (entry) => entry.sid,
         (entry) => entry.marks
@@ -783,7 +783,7 @@ export async function computeExamRankings({ examId, schoolId, classVal = '' }) {
     .sort()
     .map((cls) => {
       const list = Object.values(overallByClass[cls]);
-      const ranks = denseRankMap(
+      const ranks = competitionRankMap(
         list,
         (item) => item.student_id,
         (item) => item.total
@@ -815,7 +815,7 @@ export async function computeExamRankings({ examId, schoolId, classVal = '' }) {
   const subjectRanks = subjects
     .map((sub) => {
       const list = bySubject[sub] || [];
-      const ranks = denseRankMap(
+      const ranks = competitionRankMap(
         list,
         (item) => item.student_id,
         (item) => item.marks

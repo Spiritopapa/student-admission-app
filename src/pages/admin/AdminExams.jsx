@@ -11,7 +11,7 @@ import { supabase } from '../../lib/supabase';
 import { buildStudentName, formatDate, termLabel } from '../../lib/format';
 import { TERMS, TERM_LABELS, currentAcademicYear, academicYearList } from '../../lib/constants';
 import { buildCSV, parseCSV } from '../../lib/csv';
-import { buildReportCardHTML, buildReportCardsHTML, buildTranscriptHTML, computeExamRankings, denseRankMap, esc, ordinal } from '../../lib/examReports';
+import { buildReportCardHTML, buildReportCardsHTML, buildTranscriptHTML, computeExamRankings, competitionRankMap, esc, ordinal } from '../../lib/examReports';
 import { REPORT_ATTITUDE_OPTIONS, REPORT_CONDUCT_OPTIONS, REPORT_INTEREST_OPTIONS } from '../../lib/examReportDetails';
 import { GRADE_CLASSES, resolveScale, gradeForScale } from '../../lib/gradingScale';
 import { openPrintFullDocument } from '../../lib/print';
@@ -1278,7 +1278,7 @@ export default function AdminExams() {
           b.average - a.average ||
           a.row.student.student_id.localeCompare(b.row.student.student_id)
       );
-    const rankByStudentId = denseRankMap(
+    const rankByStudentId = competitionRankMap(
       rankedRows,
       (entry) => entry.row.student.student_id,
       (entry) => entry.average
@@ -1382,7 +1382,11 @@ export default function AdminExams() {
       const data = await computeExamRankings({ examId: exam.id, schoolId });
       setRankData(data);
     } catch (err) {
-      toast.error('Could not load rankings', err.message);
+      const timedOut = isStatementTimeout(err);
+      toast.error(
+        timedOut ? 'Ranking request timed out' : 'Could not load rankings',
+        timedOut ? 'Please try again in a moment.' : err.message
+      );
     } finally {
       setRankBusy(false);
     }
@@ -1719,7 +1723,7 @@ export default function AdminExams() {
       })
       .filter((row) => row.average != null)
       .sort((a, b) => b.average - a.average || a.studentId.localeCompare(b.studentId));
-    const overallRankByStudentId = denseRankMap(
+    const overallRankByStudentId = competitionRankMap(
       overallScores,
       (row) => row.studentId,
       (row) => row.average
@@ -2536,7 +2540,7 @@ export default function AdminExams() {
                 const top3 = group.rows.slice(0, 3);
                 // Class-aware grading scale for this ranking group
                 const groupScale = resolveScale(grades, group.cls).rows;
-                const medals = ['🥇', '🥈', '🥉'];
+                const medalByPosition = { 1: '🥇', 2: '🥈', 3: '🥉' };
                 return (
                   <div key={group.cls} className="rounded-2xl border border-slate-200/80 bg-white p-4">
                     <div className="flex items-center gap-2">
@@ -2546,9 +2550,9 @@ export default function AdminExams() {
                     </div>
                     {top3.length ? (
                       <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                        {top3.map((r, i) => (
-                          <div key={r.student_id} className={`rounded-xl border p-3 ${i === 0 ? 'border-amber-300 bg-amber-50' : i === 1 ? 'border-slate-300 bg-slate-50' : 'border-orange-300 bg-orange-50'}`}>
-                            <p className="text-center text-2xl" aria-hidden="true">{medals[i]}</p>
+                        {top3.map((r) => (
+                          <div key={r.student_id} className={`rounded-xl border p-3 ${r.position === 1 ? 'border-amber-300 bg-amber-50' : r.position === 2 ? 'border-slate-300 bg-slate-50' : 'border-orange-300 bg-orange-50'}`}>
+                            <p className="text-center text-2xl" aria-hidden="true">{medalByPosition[r.position] || ordinal(r.position)}</p>
                             <p className="mt-1 truncate text-center text-sm font-bold text-slate-800" title={r.name}>{r.name}</p>
                             <p className="mt-1 flex items-center justify-center gap-1.5 text-xs">
                               <span className="font-mono font-semibold text-slate-600">{r.avg.toFixed(0)}%</span>
@@ -2571,7 +2575,7 @@ export default function AdminExams() {
                         {group.rows.map((r) => (
                           <tr key={r.student_id}>
                             <td className="py-1.5 pr-2 font-semibold text-slate-500">
-                              {r.position === 1 ? '🥇' : r.position === 2 ? '🥈' : r.position === 3 ? '🥉' : `${r.position}th`}
+                              {medalByPosition[r.position] || ordinal(r.position)}
                             </td>
                             <td className="py-1.5 pr-2 font-semibold text-slate-700">{r.name}</td>
                             <td className="py-1.5 pr-2 text-right font-bold text-slate-700">{r.avg.toFixed(0)}%</td>
@@ -2604,7 +2608,7 @@ export default function AdminExams() {
                           {sub.rows.slice(0, 8).map((r) => (
                             <tr key={r.student_id}>
                               <td className="py-1 pr-2 font-semibold text-slate-500">
-                                {r.position === 1 ? '🥇' : r.position === 2 ? '🥈' : r.position === 3 ? '🥉' : `${r.position}th`}
+                                {r.position === 1 ? '🥇' : r.position === 2 ? '🥈' : r.position === 3 ? '🥉' : ordinal(r.position)}
                               </td>
                               <td className="truncate py-1 pr-2 font-medium text-slate-700" title={r.name}>{r.name}</td>
                               <td className="py-1 text-right font-bold text-slate-700">{r.marks.toFixed(0)}</td>

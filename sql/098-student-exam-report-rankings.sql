@@ -1,5 +1,8 @@
 -- 098 - Secure student report-card rankings
 
+CREATE INDEX IF NOT EXISTS idx_exam_results_school_exam_student
+  ON public.exam_results (school_id, exam_id, student_id);
+
 DROP POLICY IF EXISTS "Students view published exam subjects" ON public.exam_subjects;
 CREATE POLICY "Students view published exam subjects"
   ON public.exam_subjects FOR SELECT
@@ -51,7 +54,7 @@ AS $$
     SELECT
       student_id,
       subject,
-      DENSE_RANK() OVER (
+      RANK() OVER (
         PARTITION BY subject
         ORDER BY marks DESC
       ) AS subject_rank
@@ -60,7 +63,7 @@ AS $$
   overall_rankings AS (
     SELECT
       student_id,
-      DENSE_RANK() OVER (
+      RANK() OVER (
         ORDER BY SUM(marks) DESC
       ) AS overall_position
     FROM scoped_results
