@@ -373,10 +373,9 @@ export async function buildReportCardHTML({ examId, studentId, schoolId, display
   const exam = unwrapQuery(await examQuery.maybeSingle());
   if (!exam) return '<p>Exam not found.</p>';
 
-  const examSubs = unwrapQuery(await supabase
-    .from('exam_subjects')
-    .select('subject, class_name')
-    .eq('exam_id', examId));
+  const examSubs = unwrapQuery(await supabase.rpc('get_exam_report_subjects', {
+    p_exam_id: examId,
+  }));
   const subjects = [...new Set(
     (examSubs || [])
       .filter((subject) => !subject.class_name || subject.class_name === app.class_applying)
@@ -452,7 +451,7 @@ export async function buildReportCardsHTML({ exam, schoolId, students, className
     gradingResult,
     school,
   ] = await Promise.all([
-    supabase.from('exam_subjects').select('subject, class_name').eq('exam_id', exam.id),
+    supabase.rpc('get_exam_report_subjects', { p_exam_id: exam.id }),
     supabase.from('exam_results').select('student_id, subject, marks_obtained, class_score, exam_score').eq('exam_id', exam.id),
     supabase
       .from('exam_student_details')
