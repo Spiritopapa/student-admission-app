@@ -1419,7 +1419,11 @@ export default function AdminExams() {
       const html = await buildReportCardHTML({ examId: reportExam.id, studentId: reportStudentId, schoolId, displayOptions });
       setReportHtml(html);
     } catch (err) {
-      toast.error('Could not build report card', err.message);
+      const timedOut = isStatementTimeout(err);
+      toast.error(
+        timedOut ? 'Report card preview timed out' : 'Could not build report card',
+        timedOut ? 'The class results took too long to load. Please try again.' : err.message
+      );
     } finally {
       setReportBusy(false);
     }

@@ -15,6 +15,8 @@ import {
 import { resolveScale, gradeForScale } from './gradingScale';
 import { photoUrl } from './storage';
 
+const REPORT_RESULTS_STUDENT_CHUNK_SIZE = 200;
+
 function unwrapQuery({ data, error }) {
   if (error) throw new Error(error.message);
   return data;
@@ -384,18 +386,30 @@ export async function buildReportCardHTML({ examId, studentId, schoolId, display
 
   const school = await getSchoolIdentity(schoolId);
   const gradingScale = await getGradingScale(schoolId, app.class_applying);
-  const [results, allResults, details] = await Promise.all([
+  const [results, details, classApps] = await Promise.all([
     supabase.from('exam_results').select('*').eq('exam_id', examId).eq('student_id', studentId).then(unwrapQuery),
-    supabase.from('exam_results').select('student_id, subject, marks_obtained').eq('exam_id', examId).eq('school_id', schoolId).then(unwrapQuery),
     supabase.from('exam_student_details').select('*').eq('exam_id', examId).eq('student_id', studentId).maybeSingle().then(unwrapQuery),
+    supabase
+      .from('applications')
+      .select('student_id')
+      .eq('school_id', schoolId)
+      .eq('status', 'admitted')
+      .eq('class_applying', app.class_applying || '')
+      .then(unwrapQuery),
   ]);
-  const classApps = unwrapQuery(await supabase
-    .from('applications')
-    .select('student_id')
-    .eq('school_id', schoolId)
-    .eq('status', 'admitted')
-    .eq('class_applying', app.class_applying || ''));
-  const classIds = new Set((classApps || []).map((a) => a.student_id));
+  const classStudentIds = (classApps || []).map((classApp) => classApp.student_id);
+  const classIds = new Set(classStudentIds);
+  const allResults = [];
+  for (let offset = 0; offset < classStudentIds.length; offset += REPORT_RESULTS_STUDENT_CHUNK_SIZE) {
+    const studentIdChunk = classStudentIds.slice(offset, offset + REPORT_RESULTS_STUDENT_CHUNK_SIZE);
+    const chunkResults = unwrapQuery(await supabase
+      .from('exam_results')
+      .select('student_id, subject, marks_obtained')
+      .eq('exam_id', examId)
+      .eq('school_id', schoolId)
+      .in('student_id', studentIdChunk));
+    allResults.push(...(chunkResults || []));
+  }
 
   const yearForAtt = school.academicYear || exam.academic_year || '';
   const termForAtt = school.currentTerm || exam.term || 'First';
