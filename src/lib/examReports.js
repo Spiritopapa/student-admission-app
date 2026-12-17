@@ -312,6 +312,7 @@ function renderReportCardHTML({
     .join('');
 
   const average = subjects.length ? total / subjects.length : 0;
+  const expectedTotal = subjects.length * 100;
   const avgGrade = gradeForScale(gradingScale || [], average, '');
   const overallPosition = computeClassPosition(allResults, classIds, app.student_id, subjects) || details?.overall_position;
   const positionDisplay = classPositionLabel(overallPosition, classIds.size);
@@ -365,7 +366,7 @@ ${reportHeaderHtml(
     <tbody>${rowsHtml}</tbody>
   </table>
   <div class="rc-summary">
-    <div><span>Total Score</span><b>${total.toFixed(0)}</b></div>
+    <div><span>Total Score</span><b>${total.toFixed(0)} / ${expectedTotal}</b></div>
     <div><span>Average</span><b>${average.toFixed(0)}%</b></div>
     ${displayOptions.overallGrade ? `<div><span>Overall Grade</span><b>${esc(avgGrade.grade)}</b></div>` : ''}
     ${displayOptions.position ? `<div><span>Position</span><b>${esc(positionDisplay)}</b></div>` : ''}
