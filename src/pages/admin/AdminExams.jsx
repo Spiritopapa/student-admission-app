@@ -82,8 +82,10 @@ function examStatus(exam, meta) {
 }
 
 function completionPct(meta) {
-  if (!meta.expectedSlots) return meta.results ? 100 : 0;
-  return Math.round(Math.min((meta.recordedSlots / meta.expectedSlots) * 100, 100));
+  const expectedSlots = Number(meta.expectedSlots) || 0;
+  if (expectedSlots <= 0) return 0;
+  const recordedSlots = Math.max(0, Number(meta.recordedSlots) || 0);
+  return Math.round(Math.min(recordedSlots / expectedSlots, 1) * 100);
 }
 
 export default function AdminExams() {
@@ -205,8 +207,8 @@ export default function AdminExams() {
         classCoverage: Number(row.class_coverage) || 0,
         classNames: Array.isArray(row.class_names) ? row.class_names.filter(Boolean) : [],
         results,
-        recordedSlots: subjectCount ? results : 0,
-        expectedSlots: subjectCount * students,
+        recordedSlots: Number(row.recorded_slot_count) || 0,
+        expectedSlots: Number(row.expected_slot_count) || 0,
         students,
       };
     });
@@ -276,13 +278,23 @@ export default function AdminExams() {
           : entry.classes;
         let students = 0;
         if (studentsByClass) covered.forEach((className) => { students += studentsByClass[className] || 0; });
+        const expectedSlots = studentsByClass
+          ? Object.entries(studentsByClass).reduce((sum, [className, studentCount]) => {
+              const classSubjectCount = new Set(
+                examSubjectRows
+                  .filter((row) => row.exam_id === exam.id && (!row.class_name || row.class_name === className))
+                  .map((row) => String(row.subject).trim().toLowerCase())
+              ).size;
+              return sum + classSubjectCount * studentCount;
+            }, 0)
+          : 0;
         meta[exam.id] = {
           subjectCount,
           classCoverage: covered.size,
           classNames: [...covered],
           results: entry.results,
-          recordedSlots: subjectCount ? entry.results : 0,
-          expectedSlots: subjectCount * students,
+          recordedSlots: Math.min(entry.results, expectedSlots),
+          expectedSlots,
           students,
         };
       });
@@ -299,7 +311,15 @@ export default function AdminExams() {
           })
         : Promise.resolve({ data: [], error: null }),
       examRows.length
-        ? supabase.from('applications').select('class_applying').eq('school_id', schoolId).eq('status', 'admitted')
+        ? fetchAllPages((from, to) => supabase
+            .from('applications')
+            .select('student_id, class_applying')
+            .eq('school_id', schoolId)
+            .eq('status', 'admitted')
+            .order('student_id')
+            .range(from, to))
+            .then((data) => ({ data, error: null }))
+            .catch((error) => ({ data: null, error }))
         : Promise.resolve({ data: [], error: null }),
     ]);
     if (resultCountResult.error && !isStatementTimeout(resultCountResult.error)) {
@@ -316,10 +336,15 @@ export default function AdminExams() {
     }
     let studentsByClass = null;
     if (!applicationsResult.error) {
-      studentsByClass = {};
+      const studentIdsByClass = {};
       (applicationsResult.data || []).forEach((row) => {
-        studentsByClass[row.class_applying] = (studentsByClass[row.class_applying] || 0) + 1;
+        if (!row.class_applying || !row.student_id) return;
+        if (!studentIdsByClass[row.class_applying]) studentIdsByClass[row.class_applying] = new Set();
+        studentIdsByClass[row.class_applying].add(row.student_id);
       });
+      studentsByClass = Object.fromEntries(
+        Object.entries(studentIdsByClass).map(([className, studentIds]) => [className, studentIds.size])
+      );
     }
     publish(studentsByClass, resultCounts);
   };
@@ -354,7 +379,10 @@ export default function AdminExams() {
       const overviewMissing = overview.error?.code === 'PGRST202'
         || overview.error?.message?.toLowerCase().includes('get_exam_overview');
       if (overview.error && !overviewMissing) throw new Error(overview.error.message);
-      if (!overview.error) {
+      const hasProgressCounts = (overview.data || []).every(
+        (row) => row.expected_slot_count != null && row.recorded_slot_count != null
+      );
+      if (!overview.error && hasProgressCounts) {
         applyOverview(overview.data);
         return;
       }

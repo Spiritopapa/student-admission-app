@@ -709,6 +709,7 @@
 \i 103-exam-manual-attendance.sql
 \i 104-examiners.sql
 \i 105-examiner-scoresheet-performance.sql
+\i 109-accurate-exam-progress.sql
 -- ============================================================
 -- ============================================================
 --  SCHEMA DEPLOYMENT COMPLETE
