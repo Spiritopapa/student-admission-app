@@ -16,10 +16,27 @@ import { resolveScale, gradeForScale } from './gradingScale';
 import { photoUrl } from './storage';
 
 const REPORT_RESULTS_STUDENT_CHUNK_SIZE = 200;
+const REPORT_QUERY_PAGE_SIZE = 1000;
 
 function unwrapQuery({ data, error }) {
   if (error) throw new Error(error.message);
   return data;
+}
+
+async function fetchExamResults(examId) {
+  const results = [];
+  for (let offset = 0; ; offset += REPORT_QUERY_PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('exam_results')
+      .select('id, student_id, subject, marks_obtained, class_score, exam_score')
+      .eq('exam_id', examId)
+      .order('id')
+      .range(offset, offset + REPORT_QUERY_PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    results.push(...(data || []));
+    if ((data || []).length < REPORT_QUERY_PAGE_SIZE) break;
+  }
+  return results;
 }
 
 export function esc(value) {
@@ -452,14 +469,14 @@ export async function buildReportCardsHTML({ exam, schoolId, students, className
   const classNames = [...new Set(students.map((student) => student.class_applying || ''))];
   const [
     subjectsResult,
-    resultsResult,
+    results,
     detailsResult,
     classAppsResult,
     gradingResult,
     school,
   ] = await Promise.all([
     supabase.rpc('get_exam_report_subjects', { p_exam_id: exam.id }),
-    supabase.from('exam_results').select('student_id, subject, marks_obtained, class_score, exam_score').eq('exam_id', exam.id),
+    fetchExamResults(exam.id),
     supabase
       .from('exam_student_details')
       .select('student_id, overall_position, class_teacher_remarks, head_teacher_remarks, conduct, interest, attitude, attendance_days_present')
@@ -474,7 +491,6 @@ export async function buildReportCardsHTML({ exam, schoolId, students, className
     getSchoolIdentity(schoolId),
   ]);
   const queryError = subjectsResult.error
-    || resultsResult.error
     || detailsResult.error
     || classAppsResult.error
     || gradingResult.error;
@@ -512,7 +528,7 @@ export async function buildReportCardsHTML({ exam, schoolId, students, className
   }
 
   const resultsByStudent = new Map();
-  (resultsResult.data || []).forEach((result) => {
+  results.forEach((result) => {
     if (!resultsByStudent.has(result.student_id)) resultsByStudent.set(result.student_id, []);
     resultsByStudent.get(result.student_id).push(result);
   });
@@ -543,7 +559,7 @@ export async function buildReportCardsHTML({ exam, schoolId, students, className
       school,
       gradingScale,
       results: resultsByStudent.get(app.student_id) || [],
-      allResults: resultsResult.data || [],
+      allResults: results,
       details: detailsByStudent.get(app.student_id),
       classIds: classIdsByName.get(app.class_applying || '') || new Set(),
       attendanceRows: attendanceByStudent.get(app.student_id) || [],
