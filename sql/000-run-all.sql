@@ -710,6 +710,7 @@
 \i 104-examiners.sql
 \i 105-examiner-scoresheet-performance.sql
 \i 109-accurate-exam-progress.sql
+\i 110-class-aware-report-rankings.sql
 -- ============================================================
 -- ============================================================
 --  SCHEMA DEPLOYMENT COMPLETE

@@ -1295,6 +1295,7 @@ export default function AdminExams() {
       return {
         row,
         subjectScores,
+        total,
         average: count ? total / count : null,
       };
     });
@@ -1303,13 +1304,13 @@ export default function AdminExams() {
       .filter((entry) => entry.average != null)
       .sort(
         (a, b) =>
-          b.average - a.average ||
+          b.total - a.total ||
           a.row.student.student_id.localeCompare(b.row.student.student_id)
       );
     const rankByStudentId = competitionRankMap(
       rankedRows,
       (entry) => entry.row.student.student_id,
-      (entry) => entry.average
+      (entry) => entry.total
     );
     const orderedReportRows = isSingleSubjectSheet
       ? reportRows
@@ -1345,9 +1346,7 @@ export default function AdminExams() {
         const grade = average == null
           ? '-'
           : gradeForScale(scale, average, isSingleSubjectSheet ? selectedSubject : '').grade;
-        const overallMarks = average == null
-          ? '-'
-          : entry.subjectScores.reduce((total, score) => total + (score.tot ?? 0), 0).toFixed(0);
+        const overallMarks = average == null ? '-' : entry.total.toFixed(0);
         const rank = rankByStudentId.get(student.student_id);
         return `<tr>
           <td class="left">${esc(student.student_id)}</td>
@@ -1751,14 +1750,14 @@ export default function AdminExams() {
             count += 1;
           }
         });
-        return { studentId: row.student.student_id, average: count ? total / count : null };
+        return { studentId: row.student.student_id, total: count ? total : null };
       })
-      .filter((row) => row.average != null)
-      .sort((a, b) => b.average - a.average || a.studentId.localeCompare(b.studentId));
+      .filter((row) => row.total != null)
+      .sort((a, b) => b.total - a.total || a.studentId.localeCompare(b.studentId));
     const overallRankByStudentId = competitionRankMap(
       overallScores,
       (row) => row.studentId,
-      (row) => row.average
+      (row) => row.total
     );
     const filledCells = marksData.reduce((sum, row) => {
       let n = 0;
